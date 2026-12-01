@@ -67,6 +67,17 @@ class EpiserveClient:
     def get_token_status(self) -> dict:
         return self.api.get_token_status()
 
+    # --- pathogen cards ---
+
+    def list_pathogen_cards(self, status: str = "published") -> list[dict]:
+        return self.api.list_pathogen_cards(status)
+
+    def get_pathogen_card(self, qid: str, version: str | None = None) -> dict:
+        return self.api.get_pathogen_card(qid, version)
+
+    def get_pathogen_evidence(self, qid: str, **filters) -> dict:
+        return self.api.get_pathogen_evidence(qid, **filters)
+
     # --- benchmarks and leaderboard ---
 
     def list_benchmarks(self) -> list[dict]:

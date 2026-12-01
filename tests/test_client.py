@@ -428,3 +428,75 @@ class TestSpecsAndConfigCheck:
             raise SystemExit(0)
         assert exc.value.code == code
         assert calls == [({"name": "m"}, "model-card", "1")]
+
+
+class TestPathogenCards:
+    def setup_method(self):
+        self.client = EpiserveApiClient("https://your-api-server")
+
+    def call(self, method, *args, **kwargs):
+        with patch.object(self.client._http, "get", return_value=_respond([])) as get:
+            getattr(self.client, method)(*args, **kwargs)
+        return get.call_args.args[0], get.call_args.kwargs.get("params")
+
+    def test_list(self):
+        assert self.call("list_pathogen_cards") == ("/pathogen-cards", {"status": "published"})
+        assert self.call("list_pathogen_cards", "all") == ("/pathogen-cards", {"status": "all"})
+
+    def test_card(self):
+        assert self.call("get_pathogen_card", "Q1") == ("/pathogen-cards/Q1", None)
+        assert self.call("get_pathogen_card", "Q1", version="abc") == ("/pathogen-cards/Q1", {"version": "abc"})
+
+    def test_evidence(self):
+        assert self.call("get_pathogen_evidence", "Q1") == ("/pathogen-cards/Q1/evidence", None)
+        path, params = self.call("get_pathogen_evidence", "Q1", parameter="serial_interval", subtype="none",
+                                 include_excluded=True, version="abc")
+        assert path == "/pathogen-cards/Q1/evidence"
+        assert params == {"parameter": "serial_interval", "subtype": "none", "include_excluded": "true", "version": "abc"}
+
+    def test_facade(self):
+        client = EpiserveClient()
+        with patch.object(client.api, "list_pathogen_cards", return_value=[]) as cards, \
+                patch.object(client.api, "get_pathogen_card", return_value={}) as card, \
+                patch.object(client.api, "get_pathogen_evidence", return_value={}) as evidence:
+            client.list_pathogen_cards("draft")
+            client.get_pathogen_card("Q1", "abc")
+            client.get_pathogen_evidence("Q1", subtype="a")
+        cards.assert_called_once_with("draft")
+        card.assert_called_once_with("Q1", "abc")
+        evidence.assert_called_once_with("Q1", subtype="a")
+
+    @pytest.mark.parametrize("argv,expected", [
+        (["list", "pathogen-cards"], ("list_pathogen_cards", ("published",), {})),
+        (["list", "pathogen-cards", "--status", "all"], ("list_pathogen_cards", ("all",), {})),
+        (["pathogen-card", "show", "Q1"], ("get_pathogen_card", ("Q1",), {"version": None})),
+        (["pathogen-card", "show", "Q1", "--commit", "abc"], ("get_pathogen_card", ("Q1",), {"version": "abc"})),
+        (["pathogen-card", "evidence", "Q1"], ("get_pathogen_evidence", ("Q1",),
+          {"parameter": None, "subtype": None, "include_excluded": False, "version": None})),
+        (["pathogen-card", "evidence", "Q1", "--parameter", "serial_interval", "--subtype", "a", "--include-excluded"],
+         ("get_pathogen_evidence", ("Q1",),
+          {"parameter": "serial_interval", "subtype": "a", "include_excluded": True, "version": None})),
+    ])
+    def test_commands(self, monkeypatch, argv, expected):
+        from client_cli import main as cli
+
+        calls = []
+
+        class Fake:
+            def __getattr__(self, name):
+                return lambda *a, **k: calls.append((name, a, k)) or {"ok": name}
+
+        monkeypatch.setattr(cli, "_api", lambda args: Fake())
+        monkeypatch.setattr(cli, "_maybe_announce_update", lambda args: None)
+        monkeypatch.setattr(sys, "argv", ["episerve-client", *argv])
+        cli.main()
+        assert calls == [expected]
+
+    def test_status_is_only_for_pathogen_cards(self, monkeypatch, capsys):
+        from client_cli import main as cli
+
+        monkeypatch.setattr(cli, "_maybe_announce_update", lambda args: None)
+        monkeypatch.setattr(sys, "argv", ["episerve-client", "list", "models", "--status", "all"])
+        with pytest.raises(SystemExit) as stop:
+            cli.main()
+        assert stop.value.code == 2 and "--status" in capsys.readouterr().err

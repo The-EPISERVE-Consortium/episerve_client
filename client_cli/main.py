@@ -161,12 +161,17 @@ def cmd_list(args):
     if args.type is None:
         args._list_parser.print_help(sys.stderr)
         sys.exit(0)
+    if args.status and args.type != "pathogen-cards":
+        args._list_parser.error("--status is only for 'list pathogen-cards'")
     client = _api(args)
-    result = {
-        "datasets":     client.list_datasets,
-        "models":       client.list_models,
-        "runs":         client.list_runs,
-    }[args.type]()
+    if args.type == "pathogen-cards":
+        result = client.list_pathogen_cards(args.status or "published")
+    else:
+        result = {
+            "datasets":     client.list_datasets,
+            "models":       client.list_models,
+            "runs":         client.list_runs,
+        }[args.type]()
     _out(result, args.raw)
 
 
@@ -224,6 +229,20 @@ def cmd_validate(args):
 
 def cmd_run_show(args):
     _out(_api(args).get_run(args.run_id), args.raw)
+
+
+def cmd_pathogen_card(args):
+    if args.card_command is None:
+        args._card_parser.print_help(sys.stderr)
+        sys.exit(0)
+    client = _api(args)
+    if args.card_command == "show":
+        result = client.get_pathogen_card(args.qid, version=args.commit)
+    else:  # evidence
+        result = client.get_pathogen_evidence(
+            args.qid, parameter=args.parameter, subtype=args.subtype,
+            include_excluded=args.include_excluded, version=args.commit)
+    _out(result, args.raw)
 
 
 def cmd_benchmark(args):
@@ -399,22 +418,27 @@ def _build_parser() -> argparse.ArgumentParser:
 
     # list
     list_p = _command(
-        sub, "list", "List datasets, models or model runs", usage="list <type>",
+        sub, "list", "List datasets, models, model runs or pathogen cards", usage="list <type> [--status STATUS]",
         description="List items from the EPISERVE API server as JSON.\n\n"
                     "types:\n"
                     "  datasets   processed datasets in the catalog (QID, name, description, DOIP link, ...)\n"
                     "  models     registered forecast models (docker image and tag, description, ...)\n"
-                    "  runs       all model runs with status, timestamps and input/output files",
+                    "  runs       all model runs with status, timestamps and input/output files\n"
+                    "  pathogen-cards\n"
+                    "             what is known about a pathogen; by default only published (reviewed) cards",
         notes="see also:\n"
               "  benchmark list     final benchmarks (episerve-client benchmark -h)\n"
               "  run show <QID>     one model run\n"
               "  item show <QID>    the full catalog record of any item",
         examples="episerve-client list runs\n"
                  "episerve-client --raw list datasets | jq '.[].qid'\n"
+                 "episerve-client list pathogen-cards --status all\n"
                  "episerve-client list models --api-url http://localhost:8000",
     )
-    list_p.add_argument("type", choices=["datasets", "models", "runs"], metavar="<type>", nargs="?",
-                        default=None, help="datasets | models | runs")
+    list_p.add_argument("type", choices=["datasets", "models", "runs", "pathogen-cards"], metavar="<type>", nargs="?",
+                        default=None, help="datasets | models | runs | pathogen-cards")
+    list_p.add_argument("--status", choices=["published", "draft", "all"],
+                        help="pathogen-cards only (default: published)")
     list_p.set_defaults(_list_parser=list_p)
 
     # item
@@ -511,6 +535,40 @@ def _build_parser() -> argparse.ArgumentParser:
         examples="episerve-client run show Q1748526042817",
     )
     run_show_p.add_argument("run_id", metavar="<run-QID>", help="the run's id, as printed by 'list runs'")
+
+    # pathogen-card
+    card_p = _command(
+        sub, "pathogen-card", "Read a pathogen card and its estimates", usage="pathogen-card <subcommand> <QID>",
+        description="A pathogen card collects estimates of epidemiological parameters of one pathogen, each with\n"
+                    "its source. A card with status 'draft' has not been reviewed.",
+        examples="episerve-client list pathogen-cards --status all\n"
+                 "episerve-client pathogen-card show Q1796144224645\n"
+                 "episerve-client pathogen-card evidence Q1796144224645 --parameter serial_interval",
+    )
+    card_sub = _subcommands(card_p, "card_command")
+    card_p.set_defaults(_card_parser=card_p)
+
+    def card_command(name, help_, *, description, usage, examples=""):
+        p = _command(card_sub, name, help_, usage=f"pathogen-card {name} {usage}", description=description,
+                     examples=examples)
+        p.add_argument("qid", metavar="<QID>", help="card id, as printed by 'list pathogen-cards'")
+        p.add_argument("--commit", metavar="<commit>",
+                       help="read the card at this lakeFS commit (default: the one the catalog links to)")
+        return p
+
+    card_command("show", "Show a card with its validation result", usage="<QID> [--commit COMMIT]",
+                 description="Print a card: catalog fields, the card document and the validation issues.")
+    ev_p = card_command(
+        "evidence", "List the estimates of a card",
+        usage="<QID> [--parameter NAME] [--subtype ID] [--include-excluded] [--commit COMMIT]",
+        description="Print the records of a card. Records marked as not to be used are left out unless\n"
+                    "--include-excluded is given. Check 'status' in the output: a draft has not been reviewed.",
+        examples="episerve-client pathogen-card evidence Q1796144224645 --subtype h1n1pdm09\n"
+                 "episerve-client pathogen-card evidence Q1796144224645 --subtype none     # records without one",
+    )
+    ev_p.add_argument("--parameter", metavar="<name>", help="e.g. incubation_period, serial_interval")
+    ev_p.add_argument("--subtype", metavar="<id>", help="a subtype id of the card, or 'none'")
+    ev_p.add_argument("--include-excluded", action="store_true", help="also list excluded records")
 
     # benchmark
     bench_p = _command(
@@ -642,6 +700,7 @@ def main():
         "trigger-model-run":  cmd_trigger_model_run,
         "check-config":       cmd_check_config,
         "validate":           cmd_validate,
+        "pathogen-card":      cmd_pathogen_card,
         "benchmark":          cmd_benchmark,
     }
 

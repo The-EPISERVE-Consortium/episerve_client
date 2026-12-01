@@ -37,6 +37,21 @@ episerve list models
 episerve list runs
 ```
 
+### Pathogen cards
+
+A pathogen card collects estimates of epidemiological parameters of one
+pathogen, each with its source. A card with status `draft` has not been reviewed.
+
+```bash
+episerve list pathogen-cards                    # published cards; --status draft | all
+episerve pathogen-card show Q1796144224645      # document and validation result
+episerve pathogen-card evidence Q1796144224645 --parameter serial_interval
+episerve pathogen-card evidence Q1796144224645 --subtype none --include-excluded
+episerve validate pathogen-card.json --spec pathogen-card
+```
+
+`show` and `evidence` take `--commit <lakeFS commit>` to read an earlier version.
+
 ### Model run status
 
 ```bash
@@ -218,6 +233,11 @@ components = client.item_list_components("Q1748526042817")
 
 # Download (component id as printed by item_list_components)
 client.item_download("Q1748526042817", "output/predictions.tsv", "predictions.tsv")
+
+# Pathogen cards
+client.list_pathogen_cards("all")
+client.get_pathogen_card("Q1796144224645")
+client.get_pathogen_evidence("Q1796144224645", parameter="incubation_period")
 
 # Benchmarks
 boards = client.list_benchmarks()
