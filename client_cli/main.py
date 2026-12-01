@@ -542,8 +542,8 @@ def _build_parser() -> argparse.ArgumentParser:
         description="A pathogen card collects estimates of epidemiological parameters of one pathogen, each with\n"
                     "its source. A card with status 'draft' has not been reviewed.",
         examples="episerve-client list pathogen-cards --status all\n"
-                 "episerve-client pathogen-card show Q1796144224645\n"
-                 "episerve-client pathogen-card evidence Q1796144224645 --parameter serial_interval",
+                 "episerve-client pathogen-card show Q0591625990785\n"
+                 "episerve-client pathogen-card evidence Q0591625990785 --parameter serial_interval",
     )
     card_sub = _subcommands(card_p, "card_command")
     card_p.set_defaults(_card_parser=card_p)
@@ -563,8 +563,8 @@ def _build_parser() -> argparse.ArgumentParser:
         usage="<QID> [--parameter NAME] [--subtype ID] [--include-excluded] [--commit COMMIT]",
         description="Print the records of a card. Records marked as not to be used are left out unless\n"
                     "--include-excluded is given. Check 'status' in the output: a draft has not been reviewed.",
-        examples="episerve-client pathogen-card evidence Q1796144224645 --subtype h1n1pdm09\n"
-                 "episerve-client pathogen-card evidence Q1796144224645 --subtype none     # records without one",
+        examples="episerve-client pathogen-card evidence Q0591625990785 --subtype h1n1pdm09\n"
+                 "episerve-client pathogen-card evidence Q0591625990785 --subtype none     # records without one",
     )
     ev_p.add_argument("--parameter", metavar="<name>", help="e.g. incubation_period, serial_interval")
     ev_p.add_argument("--subtype", metavar="<id>", help="a subtype id of the card, or 'none'")
