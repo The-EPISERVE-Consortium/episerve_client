@@ -50,3 +50,8 @@ push to `main`.
 The [CLI reference](cli-reference.md) is generated from the help texts in
 `client_cli/main.py` by `scripts/gen_cli_reference.py`; the generated page is not committed.
 To change it, change the help texts.
+
+The look follows the [EPISERVE website](https://episerve.zib.de/): the colours, shapes and
+wordmark are in `docs/stylesheets/episerve.css`, the favicon in `docs/assets/`. The same two
+files are in the documentation of `episerve_api_server`, so both sites keep working on their own; when
+you change one, copy it to the other.
