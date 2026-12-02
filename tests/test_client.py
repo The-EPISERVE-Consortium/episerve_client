@@ -508,3 +508,148 @@ class TestPathogenCards:
         with pytest.raises(SystemExit) as stop:
             cli.main()
         assert stop.value.code == 2 and "--status" in capsys.readouterr().err
+
+
+class TestPathogenCardWrites:
+    """Writing pathogen cards: the requests the client sends and the commands that send them."""
+
+    def setup_method(self):
+        self.client = EpiserveApiClient("https://api.example", api_key="tok")
+
+    def send(self, method, *args, **kwargs):
+        with patch.object(self.client._http, "request", return_value=_respond({"qid": "Q1"})) as request:
+            getattr(self.client, method)(*args, **kwargs)
+        call = request.call_args
+        return call.args[0], call.args[1], call.kwargs.get("json"), call.kwargs.get("params")
+
+    def test_requests(self):
+        card = {"records": [{}]}
+        assert self.send("create_pathogen_card", "pathogen-card-x", "T", "cc-by", card) == (
+            "POST", "/pathogen-cards",
+            {"name": "pathogen-card-x", "display_name": "T", "description": "", "license": "cc-by", "card": card},
+            None)
+        assert self.send("create_pathogen_card", "n", "T", "cc-by", card, dry_run=True)[3] == {"dry_run": "true"}
+        assert self.send("update_pathogen_card", "Q1", {"notes": None}, base="c" * 64) == (
+            "PATCH", "/pathogen-cards/Q1", {"notes": None}, {"base": "c" * 64})
+        assert self.send("add_pathogen_card_subtype", "Q1", "h3n2", "A(H3N2)") == (
+            "POST", "/pathogen-cards/Q1/subtypes", {"id": "h3n2", "name": "A(H3N2)"}, None)
+        assert self.send("rename_pathogen_card_subtype", "Q1", "h3n2", "H3")[:3] == (
+            "PATCH", "/pathogen-cards/Q1/subtypes/h3n2", {"name": "H3"})
+        assert self.send("remove_pathogen_card_subtype", "Q1", "h3n2")[:2] == (
+            "DELETE", "/pathogen-cards/Q1/subtypes/h3n2")
+        assert self.send("add_pathogen_card_records", "Q1", [{"a": 1}], dry_run=True) == (
+            "POST", "/pathogen-cards/Q1/records", [{"a": 1}], {"dry_run": "true"})
+        assert self.send("update_pathogen_card_record", "Q1", "ev-0001", {"notes": "x"})[:3] == (
+            "PATCH", "/pathogen-cards/Q1/records/ev-0001", {"notes": "x"})
+        assert self.send("exclude_pathogen_card_record", "Q1", "ev-0001", "dup")[1:3] == (
+            "/pathogen-cards/Q1/records/ev-0001/exclude", {"reason": "dup"})
+        assert self.send("include_pathogen_card_record", "Q1", "ev-0001")[1] == \
+            "/pathogen-cards/Q1/records/ev-0001/include"
+        assert self.send("review_pathogen_card_records", "Q1", ["ev-0001"])[1:3] == (
+            "/pathogen-cards/Q1/review", {"records": ["ev-0001"], "result": "checked"})
+        assert self.send("publish_pathogen_card", "Q1")[:2] == ("POST", "/pathogen-cards/Q1/publish")
+        assert self.send("withdraw_pathogen_card", "Q1", "error")[1:3] == (
+            "/pathogen-cards/Q1/withdraw", {"reason": "error"})
+        assert self.send("replace_pathogen_card", "Q1", card, "c" * 64) == (
+            "PUT", "/pathogen-cards/Q1/document", card, {"base": "c" * 64})
+
+    def test_document(self):
+        with patch.object(self.client._http, "get", return_value=_respond({})) as get:
+            self.client.get_pathogen_card_document("Q1")
+        assert get.call_args.args[0] == "/pathogen-cards/Q1/document" and get.call_args.kwargs["params"] is None
+
+    def test_history(self):
+        with patch.object(self.client._http, "get", return_value=_respond([])) as get:
+            self.client.get_pathogen_card_history("Q1", "ev-0001")
+        assert get.call_args.args[0] == "/pathogen-cards/Q1/history"
+        assert get.call_args.kwargs["params"] == {"record": "ev-0001"}
+
+    def test_facade_passes_writes_through(self):
+        client = EpiserveClient()
+        with patch.object(client.api, "publish_pathogen_card", return_value={}) as publish:
+            client.publish_pathogen_card("Q1", dry_run=True)
+        publish.assert_called_once_with("Q1", dry_run=True)
+
+    @pytest.mark.parametrize("argv,expected", [
+        (["create", "{\"records\": []}", "--name", "pathogen-card-x", "--display-name", "T", "--license", "cc-by"],
+         ("create_pathogen_card", ("pathogen-card-x", "T", "cc-by", {"records": []}),
+          {"description": "", "dry_run": False})),
+        (["update", "Q1", "{\"notes\": \"n\"}", "--dry-run"],
+         ("update_pathogen_card", ("Q1", {"notes": "n"}), {"base": None, "dry_run": True})),
+        (["add-subtype", "Q1", "h3n2", "A(H3N2)"],
+         ("add_pathogen_card_subtype", ("Q1", "h3n2", "A(H3N2)"), {"dry_run": False})),
+        (["rename-subtype", "Q1", "h3n2", "H3"],
+         ("rename_pathogen_card_subtype", ("Q1", "h3n2", "H3"), {"dry_run": False})),
+        (["remove-subtype", "Q1", "h3n2"], ("remove_pathogen_card_subtype", ("Q1", "h3n2"), {"dry_run": False})),
+        (["add-record", "Q1", "[{\"a\": 1}]"], ("add_pathogen_card_records", ("Q1", [{"a": 1}]), {"dry_run": False})),
+        (["update-record", "Q1", "ev-0001", "{\"notes\": null}", "--base", "abc"],
+         ("update_pathogen_card_record", ("Q1", "ev-0001", {"notes": None}), {"base": "abc", "dry_run": False})),
+        (["exclude", "Q1", "ev-0001", "--reason", "dup"],
+         ("exclude_pathogen_card_record", ("Q1", "ev-0001", "dup"), {"dry_run": False})),
+        (["include", "Q1", "ev-0001"], ("include_pathogen_card_record", ("Q1", "ev-0001"), {"dry_run": False})),
+        (["review", "Q1", "ev-0001", "ev-0002"],
+         ("review_pathogen_card_records", ("Q1", ["ev-0001", "ev-0002"], "checked"), {"base": None, "dry_run": False})),
+        (["review", "Q1", "ev-0001", "--unchecked"],
+         ("review_pathogen_card_records", ("Q1", ["ev-0001"], "unchecked"), {"base": None, "dry_run": False})),
+        (["publish", "Q1"], ("publish_pathogen_card", ("Q1",), {"dry_run": False})),
+        (["withdraw", "Q1", "--reason", "error"], ("withdraw_pathogen_card", ("Q1", "error"), {"dry_run": False})),
+        (["put", "Q1", "{\"records\": []}", "--base", "abc"],
+         ("replace_pathogen_card", ("Q1", {"records": []}, "abc"), {"dry_run": False})),
+        (["history", "Q1"], ("get_pathogen_card_history", ("Q1", None), {})),
+        (["history", "Q1", "ev-0001"], ("get_pathogen_card_history", ("Q1", "ev-0001"), {})),
+    ])
+    def test_commands(self, monkeypatch, argv, expected):
+        from client_cli import main as cli
+
+        calls = []
+
+        class Fake:
+            def __getattr__(self, name):
+                return lambda *a, **k: calls.append((name, a, k)) or {"ok": name, "card": {}}
+
+        monkeypatch.setattr(cli, "_api", lambda args: Fake())
+        monkeypatch.setattr(cli, "_maybe_announce_update", lambda args: None)
+        monkeypatch.setattr(sys, "argv", ["episerve-client", "pathogen-card", *argv])
+        cli.main()
+        assert calls == [expected]
+
+    def test_put_needs_a_base(self, monkeypatch, capsys):
+        from client_cli import main as cli
+
+        monkeypatch.setattr(cli, "_maybe_announce_update", lambda args: None)
+        monkeypatch.setattr(sys, "argv", ["episerve-client", "pathogen-card", "put", "Q1", "{}"])
+        with pytest.raises(SystemExit) as stop:
+            cli.main()
+        assert stop.value.code == 2 and "--base" in capsys.readouterr().err
+
+    def test_dry_run_hides_the_card_unless_asked(self, monkeypatch, capsys):
+        from client_cli import main as cli
+
+        class Fake:
+            def publish_pathogen_card(self, qid, dry_run):
+                return {"qid": qid, "dry_run": dry_run, "card": {"big": 1}, "fdo": {}}
+
+        monkeypatch.setattr(cli, "_api", lambda args: Fake())
+        monkeypatch.setattr(cli, "_maybe_announce_update", lambda args: None)
+        for extra, shown in (([], False), (["--show-card"], True)):
+            monkeypatch.setattr(sys, "argv", ["episerve-client", "--raw", "pathogen-card", "publish", "Q1",
+                                              "--dry-run", *extra])
+            cli.main()
+            assert ("card" in json.loads(capsys.readouterr().out)) is shown
+
+    def test_export_writes_the_card_and_the_next_step(self, monkeypatch, capsys, tmp_path):
+        from client_cli import main as cli
+
+        class Fake:
+            def get_pathogen_card_document(self, qid, version=None):
+                return {"qid": qid, "version": "v1", "status": "draft", "card_version": "0.1.0",
+                        "card": {"records": [{"id": "ev-0001", "notes": "ä"}]}}
+
+        out = tmp_path / "card.json"
+        monkeypatch.setattr(cli, "_api", lambda args: Fake())
+        monkeypatch.setattr(cli, "_maybe_announce_update", lambda args: None)
+        monkeypatch.setattr(sys, "argv", ["episerve-client", "--raw", "pathogen-card", "export", "Q1", "-o", str(out)])
+        cli.main()
+        assert json.loads(out.read_text(encoding="utf-8"))["records"][0]["notes"] == "ä"
+        answer = json.loads(capsys.readouterr().out)
+        assert answer["version"] == "v1" and "--base v1" in answer["next"]

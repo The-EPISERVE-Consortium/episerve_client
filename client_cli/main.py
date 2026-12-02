@@ -236,13 +236,57 @@ def cmd_pathogen_card(args):
         args._card_parser.print_help(sys.stderr)
         sys.exit(0)
     client = _api(args)
-    if args.card_command == "show":
+    command = args.card_command
+    dry = getattr(args, "dry_run", False)
+    if command == "show":
         result = client.get_pathogen_card(args.qid, version=args.commit)
-    else:  # evidence
+    elif command == "evidence":
         result = client.get_pathogen_evidence(
             args.qid, parameter=args.parameter, subtype=args.subtype,
             include_excluded=args.include_excluded, version=args.commit,
             age=args.age, sex=args.sex, population=args.population)
+    elif command == "export":
+        card = client.get_pathogen_card_document(args.qid, version=args.commit)
+        with open(args.output, "w", encoding="utf-8") as f:
+            json.dump(card["card"], f, indent=1, ensure_ascii=False)
+            f.write("\n")
+        result = {"qid": card["qid"], "version": card["version"], "card_version": card.get("card_version", ""),
+                  "status": card["status"], "file": args.output,
+                  "next": f"edit the file, then: pathogen-card put {card['qid']} {args.output} --base {card['version']}"}
+    elif command == "create":
+        result = client.create_pathogen_card(args.name, args.display_name, args.license, _load_json(args.card),
+                                             description=args.description or "", dry_run=dry)
+    elif command == "update":
+        result = client.update_pathogen_card(args.qid, _load_json(args.fields), base=args.base, dry_run=dry)
+    elif command == "add-subtype":
+        result = client.add_pathogen_card_subtype(args.qid, args.subtype_id, args.name, dry_run=dry)
+    elif command == "rename-subtype":
+        result = client.rename_pathogen_card_subtype(args.qid, args.subtype_id, args.name, dry_run=dry)
+    elif command == "remove-subtype":
+        result = client.remove_pathogen_card_subtype(args.qid, args.subtype_id, dry_run=dry)
+    elif command == "add-record":
+        result = client.add_pathogen_card_records(args.qid, _load_json(args.records), dry_run=dry)
+    elif command == "update-record":
+        result = client.update_pathogen_card_record(args.qid, args.record_id, _load_json(args.patch),
+                                                    base=args.base, dry_run=dry)
+    elif command == "exclude":
+        result = client.exclude_pathogen_card_record(args.qid, args.record_id, args.reason, dry_run=dry)
+    elif command == "include":
+        result = client.include_pathogen_card_record(args.qid, args.record_id, dry_run=dry)
+    elif command == "review":
+        result = client.review_pathogen_card_records(args.qid, args.record_ids,
+                                                     "unchecked" if args.unchecked else "checked",
+                                                     base=args.base, dry_run=dry)
+    elif command == "publish":
+        result = client.publish_pathogen_card(args.qid, dry_run=dry)
+    elif command == "withdraw":
+        result = client.withdraw_pathogen_card(args.qid, args.reason, dry_run=dry)
+    elif command == "put":
+        result = client.replace_pathogen_card(args.qid, _load_json(args.card), args.base, dry_run=dry)
+    else:  # history
+        result = client.get_pathogen_card_history(args.qid, args.record_id)
+    if dry and not getattr(args, "show_card", False) and isinstance(result, dict):
+        result = {k: v for k, v in result.items() if k not in ("card", "fdo")}
     _out(result, args.raw)
 
 
@@ -539,28 +583,52 @@ def _build_parser() -> argparse.ArgumentParser:
 
     # pathogen-card
     card_p = _command(
-        sub, "pathogen-card", "Read a pathogen card and its estimates", usage="pathogen-card <subcommand> <QID>",
+        sub, "pathogen-card", "Read, create and change pathogen cards", usage="pathogen-card <subcommand> <QID>",
         description="A pathogen card collects estimates of epidemiological parameters of one pathogen, each with\n"
-                    "its source. A card with status 'draft' has not been reviewed.",
+                    "its source. A card with status 'draft' has not been reviewed.\n\n"
+                    "reading (no login):  show, evidence, export\n"
+                    "changing (login, right 'pathogen-cards'):\n"
+                    "  create, update, add-subtype, rename-subtype, remove-subtype,\n"
+                    "  add-record, update-record, exclude, include, review, publish, withdraw, put, history\n\n"
+                    "The server applies the rules of every change: new and changed records become unchecked, a\n"
+                    "card with an unchecked record becomes a draft, card_version goes up, the card is validated\n"
+                    "(an invalid result is refused and nothing is written) and committed; the catalog follows\n"
+                    "within a minute. Every change takes --dry-run to see the result without writing it.",
         examples="episerve-client list pathogen-cards --status all\n"
                  "episerve-client pathogen-card show Q0591625990785\n"
-                 "episerve-client pathogen-card evidence Q0591625990785 --parameter serial_interval",
+                 "episerve-client pathogen-card evidence Q0591625990785 --parameter serial_interval\n"
+                 "episerve-client pathogen-card add-record Q8256210769484 record.json --dry-run\n"
+                 "episerve-client pathogen-card review Q8256210769484 ev-0136 ev-0137\n"
+                 "episerve-client pathogen-card publish Q8256210769484",
     )
     card_sub = _subcommands(card_p, "card_command")
     card_p.set_defaults(_card_parser=card_p)
 
-    def card_command(name, help_, *, description, usage, examples=""):
+    def card_command(name, help_, *, description, usage, examples="", notes="", qid=True, commit=False,
+                     write=False):
         p = _command(card_sub, name, help_, usage=f"pathogen-card {name} {usage}", description=description,
-                     examples=examples)
-        p.add_argument("qid", metavar="<QID>", help="card id, as printed by 'list pathogen-cards'")
-        p.add_argument("--commit", metavar="<commit>",
-                       help="read the card at this lakeFS commit (default: the one the catalog links to)")
+                     examples=examples, notes=notes)
+        if qid:
+            p.add_argument("qid", metavar="<QID>", help="card id, as printed by 'list pathogen-cards'")
+        if commit:
+            p.add_argument("--commit", metavar="<commit>",
+                           help="read the card at this lakeFS commit (default: the one the catalog links to)")
+        if write:
+            p.add_argument("--dry-run", action="store_true",
+                           help="apply and validate the change, but write nothing")
+            p.add_argument("--show-card", action="store_true",
+                           help="with --dry-run: also print the card and its metadata record as they would be")
         return p
 
-    card_command("show", "Show a card with its validation result", usage="<QID> [--commit COMMIT]",
+    def with_base(p, required=False):
+        p.add_argument("--base", metavar="<commit>", required=required,
+                       help="the version you read (from show/export): refuse the change if the card"
+                            + (" " if required else " (or this record) ") + "changed since then")
+
+    card_command("show", "Show a card with its validation result", usage="<QID> [--commit COMMIT]", commit=True,
                  description="Print a card: catalog fields, the card document and the validation issues.")
     ev_p = card_command(
-        "evidence", "List the estimates of a card",
+        "evidence", "List the estimates of a card", commit=True,
         usage="<QID> [--parameter NAME] [--subtype ID] [--age YEARS] [--sex SEX] [--population GROUP]\n"
               "       [--include-excluded] [--commit COMMIT]",
         description="Print the records of a card. Records marked as not to be used are left out unless\n"
@@ -578,6 +646,110 @@ def _build_parser() -> argparse.ArgumentParser:
                       choices=["icu", "no_icu", "ventilated", "not_ventilated", "died", "survived"],
                       help="records of this clinical group: icu, no_icu, ventilated, not_ventilated, died, survived")
     ev_p.add_argument("--include-excluded", action="store_true", help="also list excluded records")
+
+    exp_p = card_command(
+        "export", "Save a card to a file for editing", usage="<QID> -o FILE [--commit COMMIT]",
+        description="Write the card document, as stored now (the catalog may lag behind by a minute), to a\n"
+                    "file and print the version it was read at. Edit the file, then upload it with\n"
+                    "'put ... --base <version>'.",
+        examples="episerve-client pathogen-card export Q8256210769484 -o card.json")
+    exp_p.add_argument("--commit", metavar="<commit>", help="read the card at this lakeFS commit (default: the newest)")
+    exp_p.add_argument("-o", "--output", required=True, metavar="<file>", help="where to write the card")
+
+    cr_p = card_command(
+        "create", "Create a card as a draft", qid=False, write=True,
+        usage="<card> --name NAME --display-name TITLE --license ID [--description TEXT]",
+        description="Create a pathogen card. <card> is a JSON file or inline JSON with pathogen, diseases,\n"
+                    "subtypes, records and notes (spec pathogen-card; status, card_version and record ids are\n"
+                    "set by the server). The QID is derived from --name; the metadata record is generated.",
+        notes="Every record starts unchecked; the card is a draft until its records are reviewed and it is published.",
+        examples="episerve-client pathogen-card create card.json --name pathogen-card-measles \\\n"
+                 "    --display-name 'Pathogen card: Measles' --license cc-by --dry-run")
+    cr_p.add_argument("card", metavar="<card>", help="path to a JSON file, or inline JSON")
+    cr_p.add_argument("--name", required=True, metavar="<name>",
+                      help="pathogen-card-<pathogen>, lower case with hyphens; gives the QID and never changes")
+    cr_p.add_argument("--display-name", required=True, metavar="<title>", help="the title in the catalog")
+    cr_p.add_argument("--license", required=True, metavar="<id>", help="a catalog licence id, e.g. cc-by, cc-zero")
+    cr_p.add_argument("--description", metavar="<text>", help="the introduction shown in the catalog")
+
+    up_p = card_command(
+        "update", "Change the card's pathogen, diseases, notes, title, description or licence", write=True,
+        usage="<QID> <fields> [--base COMMIT]",
+        description="<fields> is a JSON object with any of: pathogen, diseases, notes (of the card) and\n"
+                    "display_name, description, license (of the catalog entry). null removes a field.",
+        examples="episerve-client pathogen-card update Q8256210769484 '{\"notes\": \"...\"}'")
+    up_p.add_argument("fields", metavar="<fields>", help="path to a JSON file, or inline JSON")
+    with_base(up_p)
+
+    for name, help_, needs_name in (("add-subtype", "Declare a subtype", True),
+                                    ("rename-subtype", "Change the name of a subtype (its id stays)", True),
+                                    ("remove-subtype", "Remove a subtype no record uses", False)):
+        p = card_command(name, help_, write=True, usage="<QID> <id>" + (" <name>" if needs_name else ""),
+                         description=help_ + ".",
+                         examples=f"episerve-client pathogen-card {name} Q8256210769484 omicron"
+                                  + (" 'Omicron (B.1.1.529)'" if needs_name else ""))
+        p.add_argument("subtype_id", metavar="<id>", help="the subtype id records use, e.g. h3n2")
+        if needs_name:
+            p.add_argument("name", metavar="<name>", help="display name")
+
+    add_p = card_command(
+        "add-record", "Add records", write=True, usage="<QID> <records>",
+        description="Add one record (a JSON object) or several (a list). The server gives them the next free\n"
+                    "ids and sets them to unchecked; ids and review in the input are ignored.",
+        notes="The subtype of a record must be declared first (add-subtype).",
+        examples="episerve-client pathogen-card add-record Q8256210769484 record.json --dry-run")
+    add_p.add_argument("records", metavar="<records>", help="path to a JSON file, or inline JSON")
+
+    ur_p = card_command(
+        "update-record", "Change fields of one record", write=True, usage="<QID> <id> <patch> [--base COMMIT]",
+        description="<patch> is a JSON merge patch: the fields given replace the record's, objects are merged,\n"
+                    "null removes a field. The record becomes unchecked if its content changed.",
+        examples="episerve-client pathogen-card update-record Q8256210769484 ev-0042 '{\"notes\": \"Table 2.\"}'")
+    ur_p.add_argument("record_id", metavar="<id>", help="the record id, e.g. ev-0042")
+    ur_p.add_argument("patch", metavar="<patch>", help="path to a JSON file, or inline JSON")
+    with_base(ur_p)
+
+    ex_p = card_command("exclude", "Mark a record as not to be used", write=True, usage="<QID> <id> --reason TEXT",
+                        description="Set the record's excluded_reason. Records are never deleted.",
+                        examples="episerve-client pathogen-card exclude Q8256210769484 ev-0042 --reason 'duplicate'")
+    ex_p.add_argument("record_id", metavar="<id>", help="the record id")
+    ex_p.add_argument("--reason", required=True, metavar="<text>", help="why the record must not be used")
+
+    in_p = card_command("include", "Use an excluded record again", write=True, usage="<QID> <id>",
+                        description="Remove the record's excluded_reason; it becomes unchecked.")
+    in_p.add_argument("record_id", metavar="<id>", help="the record id")
+
+    rv_p = card_command(
+        "review", "Mark records as checked against their source", write=True,
+        usage="<QID> <id> [<id> ...] [--unchecked] [--base COMMIT]",
+        description="Mark records as checked: values, unit, parameter, subtype, location, dates and sample size\n"
+                    "agree with the publication. --unchecked takes the mark back.",
+        examples="episerve-client pathogen-card review Q8256210769484 ev-0136 ev-0137")
+    rv_p.add_argument("record_ids", metavar="<id>", nargs="+", help="record ids")
+    rv_p.add_argument("--unchecked", action="store_true", help="set the records to unchecked instead")
+    with_base(rv_p)
+
+    card_command("publish", "Release the card for use", write=True, usage="<QID>",
+                 description="Set the status to published. Refused while a record that is not excluded is unchecked.")
+    wd_p = card_command("withdraw", "Set a published card back to draft", write=True, usage="<QID> --reason TEXT",
+                        description="Set the status to draft, e.g. when an error was found; the reason is recorded.")
+    wd_p.add_argument("--reason", required=True, metavar="<text>", help="why the card is withdrawn")
+
+    put_p = card_command(
+        "put", "Upload a whole edited card", write=True, usage="<QID> <card> --base COMMIT",
+        description="Replace the card by an edited copy (see 'export'). The server compares it with the stored\n"
+                    "card record by record: records without an id are new, changed records become unchecked,\n"
+                    "missing records are refused (exclude them instead); review marks, status and card_version\n"
+                    "of the file are ignored.",
+        examples="episerve-client pathogen-card export Q8256210769484 -o card.json\n"
+                 "episerve-client pathogen-card put Q8256210769484 card.json --base <version> --dry-run")
+    put_p.add_argument("card", metavar="<card>", help="path to a JSON file")
+    with_base(put_p, required=True)
+
+    hi_p = card_command("history", "Show who changed the card, or one record", usage="<QID> [<id>]",
+                        description="List the changes of the card, newest first: version, time, user, operation\n"
+                                    "and the records. Needs a login.")
+    hi_p.add_argument("record_id", metavar="<id>", nargs="?", help="only the changes of this record")
 
     # benchmark
     bench_p = _command(

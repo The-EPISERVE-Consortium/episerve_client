@@ -54,6 +54,39 @@ episerve validate pathogen-card.json --spec pathogen-card
 
 `show` and `evidence` take `--commit <lakeFS commit>` to read an earlier version.
 
+Creating and changing cards needs a login with the right `pathogen-cards`. The
+server applies the review rules to every change: new and changed records become
+`unchecked`, a card with an unchecked record becomes a `draft`, `card_version`
+goes up, the card is validated (an invalid result is refused and nothing is
+written) and committed to lakeFS; the catalog follows within a minute. Every
+change takes `--dry-run` (add `--show-card` to see the resulting card).
+
+```bash
+episerve pathogen-card add-record Q8256210769484 record.json    # one record or a list; ids are assigned
+episerve pathogen-card update-record Q8256210769484 ev-0042 '{"notes": "Table 2."}'   # merge patch
+episerve pathogen-card exclude Q8256210769484 ev-0042 --reason "duplicate of ev-0017"
+episerve pathogen-card include Q8256210769484 ev-0042
+episerve pathogen-card review Q8256210769484 ev-0136 ev-0137     # checked against the source
+episerve pathogen-card publish Q8256210769484                    # refused while a record is unchecked
+episerve pathogen-card withdraw Q8256210769484 --reason "error in ev-0042"
+episerve pathogen-card update Q8256210769484 '{"notes": "..."}'  # pathogen, diseases, notes, display_name, description, license
+episerve pathogen-card add-subtype Q8256210769484 xbb "Omicron XBB"   # also rename-subtype, remove-subtype
+episerve pathogen-card history Q8256210769484 ev-0042            # who changed what, in which version
+
+# a new card (QID from the name; records numbered, unchecked; status draft)
+episerve pathogen-card create card.json --name pathogen-card-measles \
+  --display-name "Pathogen card: Measles" --license cc-by
+
+# edit the whole card in a file
+episerve pathogen-card export Q8256210769484 -o card.json        # prints the version
+episerve pathogen-card put Q8256210769484 card.json --base <version>
+```
+
+`put` compares the file with the stored card record by record: records without
+an id are new, changed records become unchecked, missing records are refused
+(exclude them instead), and review marks, status and version in the file are
+ignored. If the card changed since `--base`, it answers 409; export it again.
+
 ### Model run status
 
 ```bash
@@ -240,6 +273,8 @@ client.item_download("Q1748526042817", "output/predictions.tsv", "predictions.ts
 client.list_pathogen_cards("all")
 client.get_pathogen_card("Q0591625990785")
 client.get_pathogen_evidence("Q0591625990785", parameter="incubation_period")
+client.add_pathogen_card_records("Q8256210769484", [record], dry_run=True)   # needs a token
+client.review_pathogen_card_records("Q8256210769484", ["ev-0136"])
 
 # Benchmarks
 boards = client.list_benchmarks()

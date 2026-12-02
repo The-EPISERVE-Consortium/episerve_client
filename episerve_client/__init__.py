@@ -78,6 +78,52 @@ class EpiserveClient:
     def get_pathogen_evidence(self, qid: str, **filters) -> dict:
         return self.api.get_pathogen_evidence(qid, **filters)
 
+    # writing pathogen cards: see EpiserveApiClient for the arguments
+    def get_pathogen_card_document(self, *args, **kwargs):
+        return self.api.get_pathogen_card_document(*args, **kwargs)
+
+    def create_pathogen_card(self, *args, **kwargs):
+        return self.api.create_pathogen_card(*args, **kwargs)
+
+    def update_pathogen_card(self, *args, **kwargs):
+        return self.api.update_pathogen_card(*args, **kwargs)
+
+    def add_pathogen_card_subtype(self, *args, **kwargs):
+        return self.api.add_pathogen_card_subtype(*args, **kwargs)
+
+    def rename_pathogen_card_subtype(self, *args, **kwargs):
+        return self.api.rename_pathogen_card_subtype(*args, **kwargs)
+
+    def remove_pathogen_card_subtype(self, *args, **kwargs):
+        return self.api.remove_pathogen_card_subtype(*args, **kwargs)
+
+    def add_pathogen_card_records(self, *args, **kwargs):
+        return self.api.add_pathogen_card_records(*args, **kwargs)
+
+    def update_pathogen_card_record(self, *args, **kwargs):
+        return self.api.update_pathogen_card_record(*args, **kwargs)
+
+    def exclude_pathogen_card_record(self, *args, **kwargs):
+        return self.api.exclude_pathogen_card_record(*args, **kwargs)
+
+    def include_pathogen_card_record(self, *args, **kwargs):
+        return self.api.include_pathogen_card_record(*args, **kwargs)
+
+    def review_pathogen_card_records(self, *args, **kwargs):
+        return self.api.review_pathogen_card_records(*args, **kwargs)
+
+    def publish_pathogen_card(self, *args, **kwargs):
+        return self.api.publish_pathogen_card(*args, **kwargs)
+
+    def withdraw_pathogen_card(self, *args, **kwargs):
+        return self.api.withdraw_pathogen_card(*args, **kwargs)
+
+    def replace_pathogen_card(self, *args, **kwargs):
+        return self.api.replace_pathogen_card(*args, **kwargs)
+
+    def get_pathogen_card_history(self, *args, **kwargs):
+        return self.api.get_pathogen_card_history(*args, **kwargs)
+
     # --- benchmarks and leaderboard ---
 
     def list_benchmarks(self) -> list[dict]:

@@ -99,6 +99,73 @@ class EpiserveApiClient:
             params["include_excluded"] = "true"
         return self._get(f"/pathogen-cards/{qid}/evidence", params=params or None)
 
+    # --- pathogen cards: writing (needs a token with the right 'pathogen-cards') ---
+    # Every write returns qid, version (the new commit), card_version, status, status_changed,
+    # changed, valid and issues. dry_run=True writes nothing and also returns the resulting card.
+
+    def get_pathogen_card_document(self, qid: str, version: str | None = None) -> dict:
+        """The card and its metadata record as stored, by default at the newest version (for editing)."""
+        return self._get(f"/pathogen-cards/{qid}/document", params={"version": version} if version else None)
+
+    def create_pathogen_card(self, name: str, display_name: str, license: str, card: dict,
+                             description: str = "", dry_run: bool = False) -> dict:
+        """Create a card as a draft; its QID comes from ``name`` (pathogen-card-<pathogen>)."""
+        body = {"name": name, "display_name": display_name, "description": description, "license": license,
+                "card": card}
+        return self._send("POST", "/pathogen-cards", body, _write_params(dry_run))
+
+    def update_pathogen_card(self, qid: str, fields: dict, base: str | None = None, dry_run: bool = False) -> dict:
+        """Change pathogen, diseases, notes, display_name, description or license (null clears a field)."""
+        return self._send("PATCH", f"/pathogen-cards/{qid}", fields, _write_params(dry_run, base))
+
+    def add_pathogen_card_subtype(self, qid: str, subtype_id: str, name: str, dry_run: bool = False) -> dict:
+        return self._send("POST", f"/pathogen-cards/{qid}/subtypes", {"id": subtype_id, "name": name},
+                          _write_params(dry_run))
+
+    def rename_pathogen_card_subtype(self, qid: str, subtype_id: str, name: str, dry_run: bool = False) -> dict:
+        return self._send("PATCH", f"/pathogen-cards/{qid}/subtypes/{subtype_id}", {"name": name},
+                          _write_params(dry_run))
+
+    def remove_pathogen_card_subtype(self, qid: str, subtype_id: str, dry_run: bool = False) -> dict:
+        return self._send("DELETE", f"/pathogen-cards/{qid}/subtypes/{subtype_id}", None, _write_params(dry_run))
+
+    def add_pathogen_card_records(self, qid: str, records: dict | list, dry_run: bool = False) -> dict:
+        """Add one record or a list; the server numbers them and sets them to unchecked."""
+        return self._send("POST", f"/pathogen-cards/{qid}/records", records, _write_params(dry_run))
+
+    def update_pathogen_card_record(self, qid: str, record_id: str, patch: dict, base: str | None = None,
+                                    dry_run: bool = False) -> dict:
+        """JSON merge patch of one record (null removes a field); the record becomes unchecked."""
+        return self._send("PATCH", f"/pathogen-cards/{qid}/records/{record_id}", patch,
+                          _write_params(dry_run, base))
+
+    def exclude_pathogen_card_record(self, qid: str, record_id: str, reason: str, dry_run: bool = False) -> dict:
+        return self._send("POST", f"/pathogen-cards/{qid}/records/{record_id}/exclude", {"reason": reason},
+                          _write_params(dry_run))
+
+    def include_pathogen_card_record(self, qid: str, record_id: str, dry_run: bool = False) -> dict:
+        return self._send("POST", f"/pathogen-cards/{qid}/records/{record_id}/include", None,
+                          _write_params(dry_run))
+
+    def review_pathogen_card_records(self, qid: str, record_ids: list[str], result: str = "checked",
+                                     base: str | None = None, dry_run: bool = False) -> dict:
+        return self._send("POST", f"/pathogen-cards/{qid}/review", {"records": record_ids, "result": result},
+                          _write_params(dry_run, base))
+
+    def publish_pathogen_card(self, qid: str, dry_run: bool = False) -> dict:
+        return self._send("POST", f"/pathogen-cards/{qid}/publish", None, _write_params(dry_run))
+
+    def withdraw_pathogen_card(self, qid: str, reason: str, dry_run: bool = False) -> dict:
+        return self._send("POST", f"/pathogen-cards/{qid}/withdraw", {"reason": reason}, _write_params(dry_run))
+
+    def replace_pathogen_card(self, qid: str, card: dict, base: str, dry_run: bool = False) -> dict:
+        """Upload a whole edited card; ``base`` is the version it was read at."""
+        return self._send("PUT", f"/pathogen-cards/{qid}/document", card, _write_params(dry_run, base))
+
+    def get_pathogen_card_history(self, qid: str, record: str | None = None) -> list[dict]:
+        """Who changed the card (or one record), when and in which version (needs a token)."""
+        return self._get(f"/pathogen-cards/{qid}/history", params={"record": record} if record else None)
+
     # --- benchmarks and leaderboard ---
 
     def list_benchmarks(self) -> list[dict]:
@@ -184,11 +251,20 @@ class EpiserveApiClient:
         r.raise_for_status()
         return r.json()
 
-    def _send(self, method: str, path: str, body: dict | None = None):
+    def _send(self, method: str, path: str, body: dict | list | None = None, params: dict | None = None):
         """Send a write request; returns the JSON body, or None for ``204 No Content``."""
-        r = self._http.request(method, path, json=body)
+        r = self._http.request(method, path, json=body, params=params or None)
         r.raise_for_status()
         return None if r.status_code == 204 else r.json()
+
+
+def _write_params(dry_run: bool, base: str | None = None) -> dict:
+    params = {}
+    if dry_run:
+        params["dry_run"] = "true"
+    if base:
+        params["base"] = base
+    return params
 
 
 def _body(fields: dict, drop_none: bool = False) -> dict:
