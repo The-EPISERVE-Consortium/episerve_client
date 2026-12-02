@@ -453,6 +453,8 @@ class TestPathogenCards:
                                  include_excluded=True, version="abc")
         assert path == "/pathogen-cards/Q1/evidence"
         assert params == {"parameter": "serial_interval", "subtype": "none", "include_excluded": "true", "version": "abc"}
+        _, params = self.call("get_pathogen_evidence", "Q1", age=85, sex="male", population="icu")
+        assert params == {"age": 85, "sex": "male", "population": "icu"}
 
     def test_facade(self):
         client = EpiserveClient()
@@ -472,10 +474,16 @@ class TestPathogenCards:
         (["pathogen-card", "show", "Q1"], ("get_pathogen_card", ("Q1",), {"version": None})),
         (["pathogen-card", "show", "Q1", "--commit", "abc"], ("get_pathogen_card", ("Q1",), {"version": "abc"})),
         (["pathogen-card", "evidence", "Q1"], ("get_pathogen_evidence", ("Q1",),
-          {"parameter": None, "subtype": None, "include_excluded": False, "version": None})),
+          {"parameter": None, "subtype": None, "include_excluded": False, "version": None,
+           "age": None, "sex": None, "population": None})),
         (["pathogen-card", "evidence", "Q1", "--parameter", "serial_interval", "--subtype", "a", "--include-excluded"],
          ("get_pathogen_evidence", ("Q1",),
-          {"parameter": "serial_interval", "subtype": "a", "include_excluded": True, "version": None})),
+          {"parameter": "serial_interval", "subtype": "a", "include_excluded": True, "version": None,
+           "age": None, "sex": None, "population": None})),
+        (["pathogen-card", "evidence", "Q1", "--age", "85", "--sex", "female", "--population", "not_ventilated"],
+         ("get_pathogen_evidence", ("Q1",),
+          {"parameter": None, "subtype": None, "include_excluded": False, "version": None,
+           "age": 85.0, "sex": "female", "population": "not_ventilated"})),
     ])
     def test_commands(self, monkeypatch, argv, expected):
         from client_cli import main as cli

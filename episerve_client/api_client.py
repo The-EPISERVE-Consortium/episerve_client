@@ -83,13 +83,18 @@ class EpiserveApiClient:
         return self._get(f"/pathogen-cards/{qid}", params={"version": version} if version else None)
 
     def get_pathogen_evidence(self, qid: str, parameter: str | None = None, subtype: str | None = None,
-                              include_excluded: bool = False, version: str | None = None) -> dict:
+                              include_excluded: bool = False, version: str | None = None,
+                              age: float | None = None, sex: str | None = None,
+                              population: str | None = None) -> dict:
         """The estimates of a card, each with its source.
 
-        ``subtype="none"`` selects records without a subtype. Excluded records are left out unless asked
-        for. Check ``status`` in the answer: a draft has not been reviewed.
+        ``subtype="none"`` selects records without a subtype. ``age`` selects records whose age group
+        (``context.age_min``/``age_max``) contains it; ``sex`` (female, male) and ``population`` (icu,
+        no_icu, ventilated, not_ventilated, died, survived) select records of that group. Excluded records
+        are left out unless asked for. Check ``status`` in the answer: a draft has not been reviewed.
         """
-        params = _body({"parameter": parameter, "subtype": subtype, "version": version}, drop_none=True)
+        params = _body({"parameter": parameter, "subtype": subtype, "version": version, "age": age, "sex": sex,
+                        "population": population}, drop_none=True)
         if include_excluded:
             params["include_excluded"] = "true"
         return self._get(f"/pathogen-cards/{qid}/evidence", params=params or None)

@@ -241,7 +241,8 @@ def cmd_pathogen_card(args):
     else:  # evidence
         result = client.get_pathogen_evidence(
             args.qid, parameter=args.parameter, subtype=args.subtype,
-            include_excluded=args.include_excluded, version=args.commit)
+            include_excluded=args.include_excluded, version=args.commit,
+            age=args.age, sex=args.sex, population=args.population)
     _out(result, args.raw)
 
 
@@ -560,14 +561,22 @@ def _build_parser() -> argparse.ArgumentParser:
                  description="Print a card: catalog fields, the card document and the validation issues.")
     ev_p = card_command(
         "evidence", "List the estimates of a card",
-        usage="<QID> [--parameter NAME] [--subtype ID] [--include-excluded] [--commit COMMIT]",
+        usage="<QID> [--parameter NAME] [--subtype ID] [--age YEARS] [--sex SEX] [--population GROUP]\n"
+              "       [--include-excluded] [--commit COMMIT]",
         description="Print the records of a card. Records marked as not to be used are left out unless\n"
                     "--include-excluded is given. Check 'status' in the output: a draft has not been reviewed.",
         examples="episerve-client pathogen-card evidence Q0591625990785 --subtype h1n1pdm09\n"
-                 "episerve-client pathogen-card evidence Q0591625990785 --subtype none     # records without one",
+                 "episerve-client pathogen-card evidence Q0591625990785 --subtype none     # records without one\n"
+                 "episerve-client pathogen-card evidence Q8256210769484 --parameter hospitalisation_risk --age 85",
     )
     ev_p.add_argument("--parameter", metavar="<name>", help="e.g. incubation_period, serial_interval")
     ev_p.add_argument("--subtype", metavar="<id>", help="a subtype id of the card, or 'none'")
+    ev_p.add_argument("--age", metavar="<years>", type=float,
+                      help="records whose age group contains this age (records without an age group are left out)")
+    ev_p.add_argument("--sex", choices=["female", "male"], help="records of this sex")
+    ev_p.add_argument("--population", metavar="<group>",
+                      choices=["icu", "no_icu", "ventilated", "not_ventilated", "died", "survived"],
+                      help="records of this clinical group: icu, no_icu, ventilated, not_ventilated, died, survived")
     ev_p.add_argument("--include-excluded", action="store_true", help="also list excluded records")
 
     # benchmark

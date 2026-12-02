@@ -47,6 +47,8 @@ episerve list pathogen-cards                    # published cards; --status draf
 episerve pathogen-card show Q0591625990785      # document and validation result
 episerve pathogen-card evidence Q0591625990785 --parameter serial_interval
 episerve pathogen-card evidence Q0591625990785 --subtype none --include-excluded
+episerve pathogen-card evidence Q8256210769484 --parameter hospitalisation_risk --age 85   # age group containing 85
+episerve pathogen-card evidence Q8256210769484 --population icu   # also --sex female|male
 episerve validate pathogen-card.json --spec pathogen-card
 ```
 
