@@ -1,0 +1,95 @@
+# Data, models and runs
+
+Every item on the platform (a dataset, a model, a model run, a pathogen card) has a QID such as
+`Q1748526042817`. The `list` commands print them.
+
+## Find data
+
+```bash
+episerve list datasets                  # processed datasets: QID, name, description, DOIP link
+episerve list models                    # forecast models: image, tag, parameters
+episerve list runs                      # model runs: status, times, input and output files
+episerve list pathogen-cards            # see Pathogen cards
+```
+
+Show one item and download its files:
+
+```bash
+episerve item show Q1748526042817                 # the full catalog record
+episerve item list-components Q1748526042817      # its files
+episerve item download Q1748526042817 output/predictions.tsv -o predictions.tsv
+episerve item download Q1748526042817 output/predictions.tsv | head    # to stdout
+```
+
+The component id is what `item list-components` prints, for example
+`output/predictions.tsv`.
+
+## Run a model
+
+### 1. Check the configuration
+
+Each model declares its parameters in its model card. `check-config` checks a configuration
+against them (types, ranges, required and unknown keys) and starts nothing. It prints `valid`,
+the problems a run would be refused with, and the configuration with the defaults filled in.
+
+```bash
+episerve check-config model__prediction__generic__timesfm '{"history_length": 52, "prediction_length": 4}'
+episerve check-config Q7611536028271 config.json
+```
+
+The exit code is 1 when the configuration is invalid.
+
+### 2. Start the run
+
+Starting a run needs a [login](getting-started.md#log-in). Pass the request as a JSON file or
+as inline JSON:
+
+```bash
+episerve trigger-model-run params.json
+```
+
+```json title="params.json"
+{
+  "model_image": "ghcr.io/the-episerve-consortium/model__prediction__grippeweb__baseline-nullmodel",
+  "model_tag": "latest",
+  "input_data_files": [
+    ["https://doip.episerve.zib.de/doip/retrieve/Q3274128860531/GrippeWeb_Daten_des_Wochenberichts.parquet",
+     "input.parquet"]
+  ],
+  "config": {"horizon_weeks": 4, "n_reference_weeks": 4}
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `model_image` | the model's container image |
+| `model_tag` | image tag, default `latest` |
+| `input_data_files` | a list of `[source, file name]` pairs. The source is a DOIP download address or a `lakefs://` address; the model sees the file under the given name |
+| `config` | the model's own parameters (see step 1) |
+| `data_transformation_sql` | optional: one DuckDB query per input file, run on a table `df`, to filter it before the model sees it |
+
+The command returns at once with a `run_id`. For a run on a fixed benchmark,
+`episerve benchmark run-spec <id>` prints a ready-made request; see
+[Benchmarks](benchmarks.md).
+
+### 3. Follow it
+
+```bash
+episerve run show <run_id>       # status, times, computation time, input and output files
+```
+
+When the run has finished, download its results with `item list-components` and
+`item download`.
+
+## Validate a document
+
+`validate` checks a JSON document against a platform spec from
+[episerve_specs](https://github.com/The-EPISERVE-Consortium/episerve_specs), by default a
+model's `fdo.json` against the spec `model-card`. It prints `valid` and the issues, each with
+its path in the document. The exit code is 1 when there are errors.
+
+```bash
+episerve validate fdo.json
+episerve validate fdo.json --spec model-card --spec-version 1
+episerve validate card.json --spec pathogen-card
+```

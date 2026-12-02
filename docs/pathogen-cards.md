@@ -1,0 +1,153 @@
+# Pathogen cards
+
+A pathogen card collects published estimates of epidemiological parameters of one pathogen,
+such as the incubation period or the hospitalisation risk. Each estimate is a **record**
+(`ev-0001`, `ev-0002`, ...) with its source. A card is a **draft** until all its records have
+been checked against their sources and the card has been published.
+
+The fields of a card are described in the
+[pathogen card spec](https://github.com/The-EPISERVE-Consortium/episerve_specs/blob/main/src/episerve_specs/specs/pathogen_card/README.md).
+
+## Read cards
+
+Reading needs no login.
+
+```bash
+episerve list pathogen-cards                     # published cards; --status draft | all
+episerve pathogen-card show Q0591625990785       # the card and its validation result
+episerve pathogen-card evidence Q0591625990785   # its records
+```
+
+`evidence` takes filters:
+
+```bash
+episerve pathogen-card evidence Q0591625990785 --parameter serial_interval
+episerve pathogen-card evidence Q0591625990785 --subtype none --include-excluded
+episerve pathogen-card evidence Q8256210769484 --parameter hospitalisation_risk --age 85
+episerve pathogen-card evidence Q8256210769484 --population icu --sex female
+```
+
+`--age 85` selects the records of an age group that contains 85. `show` and `evidence` take
+`--commit <version>` to read an earlier version of the card.
+
+## Change cards
+
+Changing a card needs a [login](getting-started.md#log-in) whose account has the right
+`pathogen-cards`.
+
+You say what changes; the server does the rest. On every change it:
+
+- gives new records the next free id (ids are never reused);
+- sets new and changed records to `unchecked`;
+- sets the card to `draft` if a record that is not excluded is unchecked. Adding a record to a
+  published card therefore makes it a draft again, until the record is checked and the card
+  published again;
+- raises `card_version`: the minor number when records were added (`0.1.0` to `0.2.0`), the
+  patch number for other changes; a review alone leaves it;
+- validates the card. An invalid result is refused with `HTTP 422` and the errors, and nothing
+  is written;
+- saves the change as a new version with your name. The catalog shows it within about a minute.
+
+!!! tip "Always try a change first"
+    Every change takes `--dry-run`: the server applies and validates it but writes nothing.
+    Add `--show-card` to see the resulting card.
+
+Every change prints `version` (the new version), `card_version`, `status`, `status_changed`
+(for example `published -> draft`), `changed` (the ids touched), `valid`, `issues` and
+`other_warnings`. `issues` lists all errors and the warnings of the card itself and of the
+records the change touched; `other_warnings` counts the warnings of the other records.
+
+### Records
+
+```bash
+Q=Q8256210769484
+episerve pathogen-card add-record $Q records.json --dry-run       # one record or a list
+episerve pathogen-card add-record $Q records.json
+episerve pathogen-card update-record $Q ev-0042 '{"notes": "Table 2, row 3."}'
+episerve pathogen-card exclude $Q ev-0042 --reason "duplicate of ev-0017"
+episerve pathogen-card include $Q ev-0042                         # use it again; becomes unchecked
+```
+
+- In `add-record`, leave out `id` and `review`; the server sets them. Declare a new subtype
+  first with `add-subtype`.
+- `update-record` takes a JSON merge patch: the fields given replace the record's, objects are
+  merged, and `null` removes a field.
+- Records are never deleted. `exclude` keeps a record on the card with the reason, but it is
+  not used.
+
+### Review and publish
+
+```bash
+episerve pathogen-card review $Q ev-0136 ev-0137                  # checked against the source
+episerve pathogen-card review $Q ev-0136 --unchecked              # take the mark back
+episerve pathogen-card publish $Q
+episerve pathogen-card withdraw $Q --reason "error in ev-0042"    # back to draft
+```
+
+Mark a record as checked only after comparing it with its source: value, unit, parameter,
+subtype, location, dates and sample size. `publish` is refused while a record that is not
+excluded is unchecked; the message names those records.
+
+### The card itself
+
+```bash
+episerve pathogen-card update $Q '{"notes": "..."}'
+episerve pathogen-card add-subtype $Q xbb "Omicron XBB"
+episerve pathogen-card rename-subtype $Q xbb "Omicron XBB.1.5"    # the id stays
+episerve pathogen-card remove-subtype $Q xbb                      # only if no record uses it
+```
+
+`update` changes `pathogen`, `diseases` and `notes` of the card, and `display_name`,
+`description` and `license` of its catalog entry; `null` removes a field.
+
+### History
+
+```bash
+episerve pathogen-card history $Q             # who changed what, when, in which version
+episerve pathogen-card history $Q ev-0042     # only the changes of one record
+```
+
+## A new card
+
+```bash
+episerve pathogen-card create card.json --name pathogen-card-measles \
+  --display-name "Pathogen card: Measles" --license cc-by --description "..." --dry-run
+```
+
+`card.json` holds `pathogen`, `diseases`, `subtypes`, `records` and `notes`; start from the
+example `invented-pathogen.json` in
+[episerve_specs](https://github.com/The-EPISERVE-Consortium/episerve_specs/tree/main/src/episerve_specs/specs/pathogen_card).
+The server sets the status (`draft`), the version (`0.1.0`), the record ids and the catalog
+entry. The QID comes from `--name`, which can never change. If a card with that name exists,
+`create` answers `HTTP 409`.
+
+## Edit a whole card in a file
+
+For many changes at once, download the card, edit it, and upload it:
+
+```bash
+episerve pathogen-card export $Q -o card.json          # prints the version it was read at
+# edit card.json
+episerve pathogen-card put $Q card.json --base <version> --dry-run
+episerve pathogen-card put $Q card.json --base <version>
+```
+
+The server compares the file with the stored card record by record:
+
+- a record without an `id` is new;
+- a changed record becomes unchecked;
+- a record missing from the file is refused: exclude it instead;
+- `review`, `card` (status and version) and `conformsTo` in the file are ignored.
+
+If someone changed the card after `<version>`, `put` is refused with `HTTP 409`. Export it
+again and redo the edit.
+
+## When a change is refused
+
+| Answer | Meaning |
+|---|---|
+| `HTTP 401` | no token, or it has expired: log in again |
+| `HTTP 403` | your account lacks the right `pathogen-cards` |
+| `HTTP 404` | no such card, record or subtype |
+| `HTTP 409` | the card changed since `--base`, a card with that name exists, or the platform's storage holds uncommitted changes (tell an administrator) |
+| `HTTP 422` | the change is not allowed or would make the card invalid; the message says why. Nothing was written |

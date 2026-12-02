@@ -12,3 +12,5 @@ build/
 *.spec
 .pytest_cache/
 *.egg-info/
+site/
+docs/cli-reference.md

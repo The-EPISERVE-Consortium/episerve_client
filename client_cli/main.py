@@ -768,8 +768,8 @@ def _build_parser() -> argparse.ArgumentParser:
     bench_sub = _subcommands(bench_p, "benchmark_command")
     bench_p.set_defaults(_benchmark_parser=bench_p)
 
-    def with_id(name, help_, *, description, examples="", notes=""):
-        p = _command(bench_sub, name, help_, usage=f"benchmark {name} <benchmark-id>", description=description,
+    def with_id(name, help_, *, description, examples="", notes="", more=""):
+        p = _command(bench_sub, name, help_, usage=f"benchmark {name} <benchmark-id>{more}", description=description,
                      examples=examples, notes=notes)
         p.add_argument("id", type=int, metavar="<benchmark-id>", help="id as printed by 'benchmark list'")
         return p
@@ -795,7 +795,7 @@ def _build_parser() -> argparse.ArgumentParser:
     create_p.add_argument("params", metavar="<params>", help="path to a JSON file, or an inline JSON string")
 
     update_p = with_id(
-        "update", "Change fields of a draft from a JSON file or inline JSON (needs a token)",
+        "update", "Change fields of a draft from a JSON file or inline JSON (needs a token)", more=" <params>",
         description="Change fields of a draft. Only the fields in <params> change; null clears an optional field.\n"
                     "Final benchmarks cannot be changed: use 'benchmark copy' to start a new draft.",
         notes=_BENCHMARK_FIELDS + "\n" + _LOGIN_NOTE,
@@ -843,7 +843,7 @@ def _build_parser() -> argparse.ArgumentParser:
     lb_p.add_argument("--all-runs", action="store_true", help="every entry instead of each model's best")
 
     add_p = with_id(
-        "add-entry", "Score a finished model run and add it to the leaderboard",
+        "add-entry", "Score a finished model run and add it to the leaderboard", more=" <run-QID>",
         description="Score a finished model run against the benchmark and add it to the leaderboard.\n"
                     "The run must have read its input at the benchmark's pinned commit and have succeeded.\n"
                     "It can take up to about an hour after a run finishes until it is known to the catalog.",
@@ -852,7 +852,7 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     add_p.add_argument("run_qid", metavar="<run-QID>", help="the finished model run")
     rm_p = with_id(
-        "remove-entry", "Remove an entry from the leaderboard",
+        "remove-entry", "Remove an entry from the leaderboard", more=" <entry-id>",
         description="Remove an entry (soft delete). Add the run again to recompute its scores.",
         notes=_LOGIN_NOTE,
     )
