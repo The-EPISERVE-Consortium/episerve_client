@@ -85,16 +85,18 @@ class EpiserveApiClient:
     def get_pathogen_evidence(self, qid: str, parameter: str | None = None, subtype: str | None = None,
                               include_excluded: bool = False, version: str | None = None,
                               age: float | None = None, sex: str | None = None,
-                              population: str | None = None) -> dict:
+                              population: str | None = None, category: str | None = None) -> dict:
         """The estimates of a card, each with its source.
 
         ``subtype="none"`` selects records without a subtype. ``age`` selects records whose age group
         (``context.age_min``/``age_max``) contains it; ``sex`` (female, male) and ``population`` (icu,
-        no_icu, ventilated, not_ventilated, died, survived) select records of that group. Excluded records
-        are left out unless asked for. Check ``status`` in the answer: a draft has not been reviewed.
+        no_icu, ventilated, not_ventilated, died, survived) select records of that group. ``category``
+        (transmission, infection_course, clinical_course, severity) selects records of its parameters; the
+        answer lists the categories under ``categories``. Excluded and superseded records are left out unless
+        asked for. Check ``status`` in the answer: a draft has not been reviewed.
         """
         params = _body({"parameter": parameter, "subtype": subtype, "version": version, "age": age, "sex": sex,
-                        "population": population}, drop_none=True)
+                        "population": population, "category": category}, drop_none=True)
         if include_excluded:
             params["include_excluded"] = "true"
         return self._get(f"/pathogen-cards/{qid}/evidence", params=params or None)
@@ -141,6 +143,11 @@ class EpiserveApiClient:
 
     def exclude_pathogen_card_record(self, qid: str, record_id: str, reason: str, dry_run: bool = False) -> dict:
         return self._send("POST", f"/pathogen-cards/{qid}/records/{record_id}/exclude", {"reason": reason},
+                          _write_params(dry_run))
+
+    def supersede_pathogen_card_record(self, qid: str, record_id: str, by: str, dry_run: bool = False) -> dict:
+        """Mark a record as replaced by record ``by`` (same estimate from the same data); it is no longer used."""
+        return self._send("POST", f"/pathogen-cards/{qid}/records/{record_id}/supersede", {"by": by},
                           _write_params(dry_run))
 
     def include_pathogen_card_record(self, qid: str, record_id: str, dry_run: bool = False) -> dict:

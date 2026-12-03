@@ -25,9 +25,23 @@ episerve pathogen-card evidence Q0591625990785 --parameter serial_interval
 episerve pathogen-card evidence Q0591625990785 --subtype none --include-excluded
 episerve pathogen-card evidence Q8256210769484 --parameter hospitalisation_risk --age 85
 episerve pathogen-card evidence Q8256210769484 --population icu --sex female
+episerve pathogen-card evidence Q8256210769484 --category severity
 ```
 
-`--age 85` selects the records of an age group that contains 85. `show` and `evidence` take
+`--age 85` selects the records of an age group that contains 85. `--include-excluded` also
+lists the records that are not used (excluded or superseded).
+
+Every parameter belongs to one of four categories, which follow the parameter classes of the
+WHO grEPI database:
+
+| Category | Parameters |
+|---|---|
+| `transmission` | reproduction number, offspring distribution, generation time, serial interval, presymptomatic transmission |
+| `infection_course` | incubation, latent and infectious period |
+| `clinical_course` | delays from onset or notification to hospital, ICU, discharge or death; length of stay in hospital and ICU; duration of ventilation |
+| `severity` | risks: hospitalisation, ICU, ventilation and fatality |
+
+The output of `evidence` lists them under `categories`. `show` and `evidence` take
 `--commit <version>` to read an earlier version of the card.
 
 ## Change cards
@@ -39,7 +53,7 @@ You say what changes; the server does the rest. On every change it:
 
 - gives new records the next free id (ids are never reused);
 - sets new and changed records to `unchecked`;
-- sets the card to `draft` if a record that is not excluded is unchecked. Adding a record to a
+- sets the card to `draft` if a record in use (neither excluded nor superseded) is unchecked. Adding a record to a
   published card therefore makes it a draft again, until the record is checked and the card
   published again;
 - raises `card_version`: the minor number when records were added (`0.1.0` to `0.2.0`), the
@@ -64,7 +78,8 @@ Q=Q8256210769484
 episerve pathogen-card add-record $Q records.json --dry-run       # one record or a list
 episerve pathogen-card add-record $Q records.json
 episerve pathogen-card update-record $Q ev-0042 '{"notes": "Table 2, row 3."}'
-episerve pathogen-card exclude $Q ev-0042 --reason "duplicate of ev-0017"
+episerve pathogen-card exclude $Q ev-0042 --reason "pooled over A and B"
+episerve pathogen-card supersede $Q ev-0012 --by ev-0140          # ev-0140 reports the same data
 episerve pathogen-card include $Q ev-0042                         # use it again; becomes unchecked
 ```
 
@@ -72,8 +87,18 @@ episerve pathogen-card include $Q ev-0042                         # use it again
   first with `add-subtype`.
 - `update-record` takes a JSON merge patch: the fields given replace the record's, objects are
   merged, and `null` removes a field.
-- Records are never deleted. `exclude` keeps a record on the card with the reason, but it is
-  not used.
+- Records are never deleted, because model runs refer to them by id. `exclude` keeps a record
+  on the card with the reason, but it is not used.
+- `supersede` is for repeats: a record that reports the same estimate from the same data as
+  another one, e.g. a preprint and its journal paper, an interim and a final report, or a
+  database import and a manual copy of the same paper. The record stays on the card with
+  `superseded_by` and its review mark, but is no longer used. An older estimate is not a
+  repeat just because a newer one exists: estimates of other variants, countries or periods
+  stay in use.
+- The server warns (in `issues`) when a new record probably repeats an earlier one: the same
+  value for the same parameter, subtype and group of people, from the same source or from data
+  of the same country and time. Decide with `supersede`, `exclude`, or, for estimates that only
+  share data, the same `data_group`.
 
 ### Review and publish
 
@@ -85,8 +110,8 @@ episerve pathogen-card withdraw $Q --reason "error in ev-0042"    # back to draf
 ```
 
 Mark a record as checked only after comparing it with its source: value, unit, parameter,
-subtype, location, dates and sample size. `publish` is refused while a record that is not
-excluded is unchecked; the message names those records.
+subtype, location, dates and sample size. `publish` is refused while a record in use (neither
+excluded nor superseded) is unchecked; the message names those records.
 
 ### The card itself
 

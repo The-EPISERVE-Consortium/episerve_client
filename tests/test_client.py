@@ -475,15 +475,19 @@ class TestPathogenCards:
         (["pathogen-card", "show", "Q1", "--commit", "abc"], ("get_pathogen_card", ("Q1",), {"version": "abc"})),
         (["pathogen-card", "evidence", "Q1"], ("get_pathogen_evidence", ("Q1",),
           {"parameter": None, "subtype": None, "include_excluded": False, "version": None,
-           "age": None, "sex": None, "population": None})),
+           "age": None, "sex": None, "population": None, "category": None})),
         (["pathogen-card", "evidence", "Q1", "--parameter", "serial_interval", "--subtype", "a", "--include-excluded"],
          ("get_pathogen_evidence", ("Q1",),
           {"parameter": "serial_interval", "subtype": "a", "include_excluded": True, "version": None,
-           "age": None, "sex": None, "population": None})),
+           "age": None, "sex": None, "population": None, "category": None})),
         (["pathogen-card", "evidence", "Q1", "--age", "85", "--sex", "female", "--population", "not_ventilated"],
          ("get_pathogen_evidence", ("Q1",),
           {"parameter": None, "subtype": None, "include_excluded": False, "version": None,
-           "age": 85.0, "sex": "female", "population": "not_ventilated"})),
+           "age": 85.0, "sex": "female", "population": "not_ventilated", "category": None})),
+        (["pathogen-card", "evidence", "Q1", "--category", "severity"],
+         ("get_pathogen_evidence", ("Q1",),
+          {"parameter": None, "subtype": None, "include_excluded": False, "version": None,
+           "age": None, "sex": None, "population": None, "category": "severity"})),
     ])
     def test_commands(self, monkeypatch, argv, expected):
         from client_cli import main as cli
@@ -543,6 +547,8 @@ class TestPathogenCardWrites:
             "PATCH", "/pathogen-cards/Q1/records/ev-0001", {"notes": "x"})
         assert self.send("exclude_pathogen_card_record", "Q1", "ev-0001", "dup")[1:3] == (
             "/pathogen-cards/Q1/records/ev-0001/exclude", {"reason": "dup"})
+        assert self.send("supersede_pathogen_card_record", "Q1", "ev-0001", "ev-0002")[1:3] == (
+            "/pathogen-cards/Q1/records/ev-0001/supersede", {"by": "ev-0002"})
         assert self.send("include_pathogen_card_record", "Q1", "ev-0001")[1] == \
             "/pathogen-cards/Q1/records/ev-0001/include"
         assert self.send("review_pathogen_card_records", "Q1", ["ev-0001"])[1:3] == (
@@ -586,6 +592,8 @@ class TestPathogenCardWrites:
          ("update_pathogen_card_record", ("Q1", "ev-0001", {"notes": None}), {"base": "abc", "dry_run": False})),
         (["exclude", "Q1", "ev-0001", "--reason", "dup"],
          ("exclude_pathogen_card_record", ("Q1", "ev-0001", "dup"), {"dry_run": False})),
+        (["supersede", "Q1", "ev-0001", "--by", "ev-0002"],
+         ("supersede_pathogen_card_record", ("Q1", "ev-0001", "ev-0002"), {"dry_run": False})),
         (["include", "Q1", "ev-0001"], ("include_pathogen_card_record", ("Q1", "ev-0001"), {"dry_run": False})),
         (["review", "Q1", "ev-0001", "ev-0002"],
          ("review_pathogen_card_records", ("Q1", ["ev-0001", "ev-0002"], "checked"), {"base": None, "dry_run": False})),

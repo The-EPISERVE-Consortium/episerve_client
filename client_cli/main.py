@@ -244,7 +244,7 @@ def cmd_pathogen_card(args):
         result = client.get_pathogen_evidence(
             args.qid, parameter=args.parameter, subtype=args.subtype,
             include_excluded=args.include_excluded, version=args.commit,
-            age=args.age, sex=args.sex, population=args.population)
+            age=args.age, sex=args.sex, population=args.population, category=args.category)
     elif command == "export":
         card = client.get_pathogen_card_document(args.qid, version=args.commit)
         with open(args.output, "w", encoding="utf-8") as f:
@@ -271,6 +271,8 @@ def cmd_pathogen_card(args):
                                                     base=args.base, dry_run=dry)
     elif command == "exclude":
         result = client.exclude_pathogen_card_record(args.qid, args.record_id, args.reason, dry_run=dry)
+    elif command == "supersede":
+        result = client.supersede_pathogen_card_record(args.qid, args.record_id, args.by, dry_run=dry)
     elif command == "include":
         result = client.include_pathogen_card_record(args.qid, args.record_id, dry_run=dry)
     elif command == "review":
@@ -589,7 +591,8 @@ def _build_parser() -> argparse.ArgumentParser:
                     "reading (no login):  show, evidence, export\n"
                     "changing (login, right 'pathogen-cards'):\n"
                     "  create, update, add-subtype, rename-subtype, remove-subtype,\n"
-                    "  add-record, update-record, exclude, include, review, publish, withdraw, put, history\n\n"
+                    "  add-record, update-record, exclude, supersede, include, review, publish, withdraw, put,\n"
+                    "  history\n\n"
                     "The server applies the rules of every change: new and changed records become unchecked, a\n"
                     "card with an unchecked record becomes a draft, card_version goes up, the card is validated\n"
                     "(an invalid result is refused and nothing is written) and committed; the catalog follows\n"
@@ -629,14 +632,20 @@ def _build_parser() -> argparse.ArgumentParser:
                  description="Print a card: catalog fields, the card document and the validation issues.")
     ev_p = card_command(
         "evidence", "List the estimates of a card", commit=True,
-        usage="<QID> [--parameter NAME] [--subtype ID] [--age YEARS] [--sex SEX] [--population GROUP]\n"
-              "       [--include-excluded] [--commit COMMIT]",
-        description="Print the records of a card. Records marked as not to be used are left out unless\n"
-                    "--include-excluded is given. Check 'status' in the output: a draft has not been reviewed.",
+        usage="<QID> [--category CATEGORY] [--parameter NAME] [--subtype ID] [--age YEARS] [--sex SEX]\n"
+              "       [--population GROUP] [--include-excluded] [--commit COMMIT]",
+        description="Print the records of a card. Excluded and superseded records are left out unless\n"
+                    "--include-excluded is given. Check 'status' in the output: a draft has not been reviewed.\n"
+                    "The parameters fall into four categories: transmission, infection_course (incubation,\n"
+                    "latent and infectious period), clinical_course (hospital and ICU delays and stays) and\n"
+                    "severity (risks); the output lists them under 'categories'.",
         examples="episerve-client pathogen-card evidence Q0591625990785 --subtype h1n1pdm09\n"
                  "episerve-client pathogen-card evidence Q0591625990785 --subtype none     # records without one\n"
-                 "episerve-client pathogen-card evidence Q8256210769484 --parameter hospitalisation_risk --age 85",
+                 "episerve-client pathogen-card evidence Q8256210769484 --parameter hospitalisation_risk --age 85\n"
+                 "episerve-client pathogen-card evidence Q8256210769484 --category transmission",
     )
+    ev_p.add_argument("--category", choices=["transmission", "infection_course", "clinical_course", "severity"],
+                      help="records of the parameters of this category")
     ev_p.add_argument("--parameter", metavar="<name>", help="e.g. incubation_period, serial_interval")
     ev_p.add_argument("--subtype", metavar="<id>", help="a subtype id of the card, or 'none'")
     ev_p.add_argument("--age", metavar="<years>", type=float,
@@ -645,7 +654,7 @@ def _build_parser() -> argparse.ArgumentParser:
     ev_p.add_argument("--population", metavar="<group>",
                       choices=["icu", "no_icu", "ventilated", "not_ventilated", "died", "survived"],
                       help="records of this clinical group: icu, no_icu, ventilated, not_ventilated, died, survived")
-    ev_p.add_argument("--include-excluded", action="store_true", help="also list excluded records")
+    ev_p.add_argument("--include-excluded", action="store_true", help="also list excluded and superseded records")
 
     exp_p = card_command(
         "export", "Save a card to a file for editing", usage="<QID> -o FILE [--commit COMMIT]",
@@ -715,8 +724,19 @@ def _build_parser() -> argparse.ArgumentParser:
     ex_p.add_argument("record_id", metavar="<id>", help="the record id")
     ex_p.add_argument("--reason", required=True, metavar="<text>", help="why the record must not be used")
 
-    in_p = card_command("include", "Use an excluded record again", write=True, usage="<QID> <id>",
-                        description="Remove the record's excluded_reason; it becomes unchecked.")
+    su_p = card_command(
+        "supersede", "Mark a record as replaced by another one", write=True, usage="<QID> <id> --by ID",
+        description="Set the record's superseded_by: record --by reports the same estimate from the same data,\n"
+                    "e.g. the journal paper of a preprint or the final report of an interim one. The record stays\n"
+                    "in the card and keeps its review mark, but is no longer used. Records are never deleted.",
+        notes="Estimates that only share data (e.g. rows of one table by age group) are not repeats:\n"
+              "give them the same data_group instead.",
+        examples="episerve-client pathogen-card supersede Q8256210769484 ev-0012 --by ev-0140")
+    su_p.add_argument("record_id", metavar="<id>", help="the record that is replaced")
+    su_p.add_argument("--by", required=True, metavar="<id>", help="the record that replaces it")
+
+    in_p = card_command("include", "Use an excluded or superseded record again", write=True, usage="<QID> <id>",
+                        description="Remove the record's excluded_reason or superseded_by; it becomes unchecked.")
     in_p.add_argument("record_id", metavar="<id>", help="the record id")
 
     rv_p = card_command(
@@ -730,7 +750,8 @@ def _build_parser() -> argparse.ArgumentParser:
     with_base(rv_p)
 
     card_command("publish", "Release the card for use", write=True, usage="<QID>",
-                 description="Set the status to published. Refused while a record that is not excluded is unchecked.")
+                 description="Set the status to published. Refused while a record in use (not excluded or\n"
+                             "superseded) is unchecked.")
     wd_p = card_command("withdraw", "Set a published card back to draft", write=True, usage="<QID> --reason TEXT",
                         description="Set the status to draft, e.g. when an error was found; the reason is recorded.")
     wd_p.add_argument("--reason", required=True, metavar="<text>", help="why the card is withdrawn")

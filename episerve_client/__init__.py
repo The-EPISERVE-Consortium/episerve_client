@@ -106,6 +106,9 @@ class EpiserveClient:
     def exclude_pathogen_card_record(self, *args, **kwargs):
         return self.api.exclude_pathogen_card_record(*args, **kwargs)
 
+    def supersede_pathogen_card_record(self, *args, **kwargs):
+        return self.api.supersede_pathogen_card_record(*args, **kwargs)
+
     def include_pathogen_card_record(self, *args, **kwargs):
         return self.api.include_pathogen_card_record(*args, **kwargs)
 
