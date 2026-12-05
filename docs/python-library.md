@@ -80,6 +80,8 @@ client.add_benchmark_entry(draft["id"], "Q1788513584728")
 cards = client.list_pathogen_cards("all")           # published | draft | all
 card = client.get_pathogen_card("Q0591625990785")
 evidence = client.get_pathogen_evidence("Q8256210769484", parameter="hospitalisation_risk", age=85)
+overview = client.get_pathogen_model_parameters("Q8256210769484")          # sir, seir: ready per subtype
+seir = client.get_pathogen_model_parameters("Q8256210769484", "seir", subtype="delta")
 
 # changes need a token with the right 'pathogen-cards'
 Q = "Q8256210769484"

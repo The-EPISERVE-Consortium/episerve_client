@@ -245,6 +245,9 @@ def cmd_pathogen_card(args):
             args.qid, parameter=args.parameter, subtype=args.subtype,
             include_excluded=args.include_excluded, version=args.commit,
             age=args.age, sex=args.sex, population=args.population, category=args.category)
+    elif command == "model-parameters":
+        result = client.get_pathogen_model_parameters(args.qid, args.formalism, subtype=args.subtype,
+                                                      version=args.commit)
     elif command == "export":
         card = client.get_pathogen_card_document(args.qid, version=args.commit)
         with open(args.output, "w", encoding="utf-8") as f:
@@ -588,7 +591,7 @@ def _build_parser() -> argparse.ArgumentParser:
         sub, "pathogen-card", "Read, create and change pathogen cards", usage="pathogen-card <subcommand> <QID>",
         description="A pathogen card collects estimates of epidemiological parameters of one pathogen, each with\n"
                     "its source. A card with status 'draft' has not been reviewed.\n\n"
-                    "reading (no login):  show, evidence, export\n"
+                    "reading (no login):  show, evidence, model-parameters, export\n"
                     "changing (login, right 'pathogen-cards'):\n"
                     "  create, update, add-subtype, rename-subtype, remove-subtype,\n"
                     "  add-record, update-record, exclude, supersede, include, review, publish, withdraw, put,\n"
@@ -655,6 +658,21 @@ def _build_parser() -> argparse.ArgumentParser:
                       choices=["icu", "no_icu", "ventilated", "not_ventilated", "died", "survived"],
                       help="records of this clinical group: icu, no_icu, ventilated, not_ventilated, died, survived")
     ev_p.add_argument("--include-excluded", action="store_true", help="also list excluded and superseded records")
+
+    mp_p = card_command(
+        "model-parameters", "Show what a card gives a compartmental model (SIR, SEIR)", commit=True,
+        usage="<QID> [FORMALISM] [--subtype ID] [--commit COMMIT]",
+        description="Without FORMALISM: each formalism (sir, seir), the card parameters it needs and, per\n"
+                    "subtype, which are ready, missing, ambiguous or invalid. With it: per subtype and input,\n"
+                    "the records that could fill it, a status, a suggestion when exactly one record can be\n"
+                    "used, warnings, and the rates derived from the suggestions (beta, sigma, gamma). Only\n"
+                    "means, only a basic reproduction number as R0, only records of the subtype; nothing is\n"
+                    "averaged. Computed from the card on every call.",
+        examples="episerve-client pathogen-card model-parameters Q8256210769484\n"
+                 "episerve-client pathogen-card model-parameters Q8256210769484 seir --subtype delta",
+    )
+    mp_p.add_argument("formalism", nargs="?", metavar="<formalism>", help="sir or seir (default: the overview)")
+    mp_p.add_argument("--subtype", metavar="<id>", help="with a formalism: one subtype id of the card, or 'none'")
 
     exp_p = card_command(
         "export", "Save a card to a file for editing", usage="<QID> -o FILE [--commit COMMIT]",

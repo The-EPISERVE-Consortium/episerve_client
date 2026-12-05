@@ -101,6 +101,20 @@ class EpiserveApiClient:
             params["include_excluded"] = "true"
         return self._get(f"/pathogen-cards/{qid}/evidence", params=params or None)
 
+    def get_pathogen_model_parameters(self, qid: str, formalism: str | None = None, subtype: str | None = None,
+                                      version: str | None = None) -> dict:
+        """The inputs of a compartmental model (formalism ``sir``, ``seir``) from a card.
+
+        Without ``formalism``: each formalism with its inputs and, per subtype, which are ready, missing,
+        ambiguous or invalid. With it: per subtype (``subtype`` for one, ``none`` for records without one)
+        and input, the candidate records, a ``status``, a ``suggestion`` when exactly one record can be
+        used, warnings, and the rates derived from the suggestions (``derived``). Nothing is averaged.
+        """
+        if formalism is None:
+            return self._get(f"/pathogen-cards/{qid}/model-parameters", params={"version": version} if version else None)
+        params = _body({"subtype": subtype, "version": version}, drop_none=True)
+        return self._get(f"/pathogen-cards/{qid}/model-parameters/{formalism}", params=params or None)
+
     # --- pathogen cards: writing (needs a token with the right 'pathogen-cards') ---
     # Every write returns qid, version (the new commit), card_version, status, status_changed,
     # changed, valid and issues. dry_run=True writes nothing and also returns the resulting card.

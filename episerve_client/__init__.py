@@ -78,6 +78,9 @@ class EpiserveClient:
     def get_pathogen_evidence(self, qid: str, **filters) -> dict:
         return self.api.get_pathogen_evidence(qid, **filters)
 
+    def get_pathogen_model_parameters(self, qid: str, formalism: str | None = None, **kwargs) -> dict:
+        return self.api.get_pathogen_model_parameters(qid, formalism, **kwargs)
+
     # writing pathogen cards: see EpiserveApiClient for the arguments
     def get_pathogen_card_document(self, *args, **kwargs):
         return self.api.get_pathogen_card_document(*args, **kwargs)

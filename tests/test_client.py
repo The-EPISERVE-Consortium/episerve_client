@@ -456,8 +456,20 @@ class TestPathogenCards:
         _, params = self.call("get_pathogen_evidence", "Q1", age=85, sex="male", population="icu")
         assert params == {"age": 85, "sex": "male", "population": "icu"}
 
+    def test_model_parameters(self):
+        assert self.call("get_pathogen_model_parameters", "Q1") == ("/pathogen-cards/Q1/model-parameters", None)
+        assert self.call("get_pathogen_model_parameters", "Q1", version="abc") == (
+            "/pathogen-cards/Q1/model-parameters", {"version": "abc"})
+        assert self.call("get_pathogen_model_parameters", "Q1", "seir") == (
+            "/pathogen-cards/Q1/model-parameters/seir", None)
+        assert self.call("get_pathogen_model_parameters", "Q1", "sir", subtype="delta", version="abc") == (
+            "/pathogen-cards/Q1/model-parameters/sir", {"subtype": "delta", "version": "abc"})
+
     def test_facade(self):
         client = EpiserveClient()
+        with patch.object(client.api, "get_pathogen_model_parameters", return_value={}) as mp:
+            client.get_pathogen_model_parameters("Q1", "seir", subtype="a")
+        mp.assert_called_once_with("Q1", "seir", subtype="a")
         with patch.object(client.api, "list_pathogen_cards", return_value=[]) as cards, \
                 patch.object(client.api, "get_pathogen_card", return_value={}) as card, \
                 patch.object(client.api, "get_pathogen_evidence", return_value={}) as evidence:
@@ -484,6 +496,10 @@ class TestPathogenCards:
          ("get_pathogen_evidence", ("Q1",),
           {"parameter": None, "subtype": None, "include_excluded": False, "version": None,
            "age": 85.0, "sex": "female", "population": "not_ventilated", "category": None})),
+        (["pathogen-card", "model-parameters", "Q1"],
+         ("get_pathogen_model_parameters", ("Q1", None), {"subtype": None, "version": None})),
+        (["pathogen-card", "model-parameters", "Q1", "seir", "--subtype", "delta", "--commit", "abc"],
+         ("get_pathogen_model_parameters", ("Q1", "seir"), {"subtype": "delta", "version": "abc"})),
         (["pathogen-card", "evidence", "Q1", "--category", "severity"],
          ("get_pathogen_evidence", ("Q1",),
           {"parameter": None, "subtype": None, "include_excluded": False, "version": None,

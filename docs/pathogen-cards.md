@@ -44,6 +44,31 @@ WHO grEPI database:
 The output of `evidence` lists them under `categories`. `show` and `evidence` take
 `--commit <version>` to read an earlier version of the card.
 
+## What a card gives a model
+
+A compartmental model needs a few numbers from a card. `model-parameters` shows which records
+can supply them:
+
+```bash
+episerve pathogen-card model-parameters Q8256210769484                       # overview
+episerve pathogen-card model-parameters Q8256210769484 seir --subtype delta  # one formalism
+```
+
+| Formalism | Inputs (means) | Rates |
+|---|---|---|
+| `sir` | R0 (basic reproduction number), infectious period | β = R0 / D_I, γ = 1 / D_I |
+| `seir` | R0, latent period, infectious period | β, σ = 1 / D_E, γ |
+
+The overview lists, per formalism and subtype, which inputs are `ready`, `missing`,
+`ambiguous` (several records could be used) or `invalid` (records exist, but none can be used).
+With a formalism, each input lists its candidate records with their `problems` and `warnings`,
+the `suggestion` when exactly one record can be used, and `derived` holds the rates from the
+suggestions (`null` while an input is missing).
+
+The rules: only records in use and of the subtype asked for; only means, never medians; R0 only
+from a record with `reproduction_type: basic`; nothing is averaged. The answer is computed from
+the card on every call; `rules` names the version of these rules.
+
 ## Change cards
 
 Changing a card needs a [login](getting-started.md#log-in) whose account has the right
