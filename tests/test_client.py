@@ -246,7 +246,7 @@ class TestCLI:
             (["benchmark", "remove-entry", "3", "7"], ("remove_benchmark_entry", (3, 7), {})),
         ):
             calls.clear()
-            monkeypatch.setattr(sys, "argv", ["episerve-client", *argv])
+            monkeypatch.setattr(sys, "argv", ["episerve", *argv])
             cli.main()
             assert calls == [expected]
 
@@ -261,7 +261,7 @@ class TestCLI:
                 return {"qid": run_id}
 
         monkeypatch.setattr(cli, "_api", lambda args: Fake())
-        monkeypatch.setattr(sys, "argv", ["episerve-client", "run", "show", "Q77"])
+        monkeypatch.setattr(sys, "argv", ["episerve", "run", "show", "Q77"])
         cli.main()
         assert seen == ["Q77"]
 
@@ -313,7 +313,7 @@ class TestHelpScreens:
         for path, sub in commands.items():
             text = sub.format_help()
             label = " ".join(path)
-            assert text.startswith("usage: episerve-client [global options] " + path[0]), label
+            assert text.startswith("usage: episerve [global options] " + path[0]), label
             assert sub.description, f"{label} has no description"
             assert "global options (also accepted before the command)" in text, label
             assert "--api-url" in text and "--raw" in text, label
@@ -400,7 +400,7 @@ class TestSpecsAndConfigCheck:
                 return {"valid": valid, "problems": [], "config": config}
 
         monkeypatch.setattr(cli, "_api", lambda args: Fake())
-        monkeypatch.setattr(sys, "argv", ["episerve-client", "--no-update-check", "check-config", "m1", '{"a": 1}'])
+        monkeypatch.setattr(sys, "argv", ["episerve", "--no-update-check", "check-config", "m1", '{"a": 1}'])
         with pytest.raises(SystemExit) as exc:
             cli.main()
             raise SystemExit(0)
@@ -421,7 +421,7 @@ class TestSpecsAndConfigCheck:
                 return {"valid": valid, "issues": []}
 
         monkeypatch.setattr(cli, "_api", lambda args: Fake())
-        monkeypatch.setattr(sys, "argv", ["episerve-client", "--no-update-check", "validate", str(doc),
+        monkeypatch.setattr(sys, "argv", ["episerve", "--no-update-check", "validate", str(doc),
                                           "--spec-version", "1"])
         with pytest.raises(SystemExit) as exc:
             cli.main()
@@ -516,7 +516,7 @@ class TestPathogenCards:
 
         monkeypatch.setattr(cli, "_api", lambda args: Fake())
         monkeypatch.setattr(cli, "_maybe_announce_update", lambda args: None)
-        monkeypatch.setattr(sys, "argv", ["episerve-client", *argv])
+        monkeypatch.setattr(sys, "argv", ["episerve", *argv])
         cli.main()
         assert calls == [expected]
 
@@ -524,7 +524,7 @@ class TestPathogenCards:
         from client_cli import main as cli
 
         monkeypatch.setattr(cli, "_maybe_announce_update", lambda args: None)
-        monkeypatch.setattr(sys, "argv", ["episerve-client", "list", "models", "--status", "all"])
+        monkeypatch.setattr(sys, "argv", ["episerve", "list", "models", "--status", "all"])
         with pytest.raises(SystemExit) as stop:
             cli.main()
         assert stop.value.code == 2 and "--status" in capsys.readouterr().err
@@ -633,7 +633,7 @@ class TestPathogenCardWrites:
 
         monkeypatch.setattr(cli, "_api", lambda args: Fake())
         monkeypatch.setattr(cli, "_maybe_announce_update", lambda args: None)
-        monkeypatch.setattr(sys, "argv", ["episerve-client", "pathogen-card", *argv])
+        monkeypatch.setattr(sys, "argv", ["episerve", "pathogen-card", *argv])
         cli.main()
         assert calls == [expected]
 
@@ -641,7 +641,7 @@ class TestPathogenCardWrites:
         from client_cli import main as cli
 
         monkeypatch.setattr(cli, "_maybe_announce_update", lambda args: None)
-        monkeypatch.setattr(sys, "argv", ["episerve-client", "pathogen-card", "put", "Q1", "{}"])
+        monkeypatch.setattr(sys, "argv", ["episerve", "pathogen-card", "put", "Q1", "{}"])
         with pytest.raises(SystemExit) as stop:
             cli.main()
         assert stop.value.code == 2 and "--base" in capsys.readouterr().err
@@ -656,7 +656,7 @@ class TestPathogenCardWrites:
         monkeypatch.setattr(cli, "_api", lambda args: Fake())
         monkeypatch.setattr(cli, "_maybe_announce_update", lambda args: None)
         for extra, shown in (([], False), (["--show-card"], True)):
-            monkeypatch.setattr(sys, "argv", ["episerve-client", "--raw", "pathogen-card", "publish", "Q1",
+            monkeypatch.setattr(sys, "argv", ["episerve", "--raw", "pathogen-card", "publish", "Q1",
                                               "--dry-run", *extra])
             cli.main()
             assert ("card" in json.loads(capsys.readouterr().out)) is shown
@@ -672,7 +672,7 @@ class TestPathogenCardWrites:
         out = tmp_path / "card.json"
         monkeypatch.setattr(cli, "_api", lambda args: Fake())
         monkeypatch.setattr(cli, "_maybe_announce_update", lambda args: None)
-        monkeypatch.setattr(sys, "argv", ["episerve-client", "--raw", "pathogen-card", "export", "Q1", "-o", str(out)])
+        monkeypatch.setattr(sys, "argv", ["episerve", "--raw", "pathogen-card", "export", "Q1", "-o", str(out)])
         cli.main()
         assert json.loads(out.read_text(encoding="utf-8"))["records"][0]["notes"] == "ä"
         answer = json.loads(capsys.readouterr().out)

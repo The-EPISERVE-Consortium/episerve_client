@@ -38,8 +38,7 @@ def _children(parser: argparse.ArgumentParser) -> list[tuple[str, argparse.Argum
 
 
 def _help(parser: argparse.ArgumentParser, *, top: bool = False) -> str:
-    # The binary is installed as 'episerve'; the help texts call it by its package name.
-    text = parser.format_help().replace("episerve-client", "episerve").rstrip()
+    text = parser.format_help().rstrip()
     if not top:     # the global options are listed once, under 'episerve'
         sections = text.split("\n\n")
         text = "\n\n".join(s for s in sections if not s.startswith("global options (also accepted"))

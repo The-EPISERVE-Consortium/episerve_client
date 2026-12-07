@@ -85,7 +85,7 @@ def _run_cli_version() -> int:
         int: 0 when up to date (or a development build), 1 when a newer release
         exists, 2 when the lookup itself failed.
     """
-    print(f"episerve-client {__version__}")
+    print(f"episerve {__version__}")
     if update_check._is_placeholder(update_check.parse_version(__version__)):
         print("No update check was performed: this is a development build.", file=sys.stderr)
         return 0
@@ -114,12 +114,12 @@ def cmd_login(args):
     if not username or not password:
         print(
             "Authenticate and save the daily token to .env:\n"
-            "  episerve-client login -u <email> -p <password>\n"
+            "  episerve login -u <email> -p <password>\n"
             "\n"
             "Or set EPISERVE_USERNAME and EPISERVE_PASSWORD in .env to skip the flags.\n"
             "\n"
             "Check whether the stored token is still valid:\n"
-            "  episerve-client login status",
+            "  episerve login status",
             file=sys.stderr,
         )
         sys.exit(0)
@@ -359,7 +359,7 @@ environment (read from the shell or from ./.env; flags win over both):
   EPISERVE_NO_CLIENT_UPDATE_CHECK=1 skip the automatic update check
 """
 
-_LOGIN_NOTE = "requires a token: run 'episerve-client login' first (the token is valid for one day)."
+_LOGIN_NOTE = "requires a token: run 'episerve login' first (the token is valid for one day)."
 
 
 def _add_global_options(target: argparse.ArgumentParser, *, top: bool) -> None:
@@ -394,7 +394,7 @@ def _command(subparsers, name: str, help_: str, *, usage: str, description: str,
     if examples:
         epilog += "examples:\n" + "".join(f"  {line}\n" for line in examples.strip().splitlines())
     parser = subparsers.add_parser(
-        name, help=help_, usage=f"episerve-client [global options] {usage}", description=description,
+        name, help=help_, usage=f"episerve [global options] {usage}", description=description,
         epilog=epilog or None, formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     _add_global_options(parser, top=False)
@@ -422,20 +422,20 @@ JSON fields:
 
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="episerve-client",
-        usage="episerve-client [global options] <command> [<args>]",
+        prog="episerve",
+        usage="episerve [global options] <command> [<args>]",
         description="CLI for the EPISERVE epidemiological surveillance platform.\n"
-                    "Run 'episerve-client <command> -h' for the details of a command.",
+                    "Run 'episerve <command> -h' for the details of a command.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         add_help=False,
         epilog="""examples:
-  episerve-client login
-  episerve-client health
-  episerve-client list runs
-  episerve-client run show Q1748526042817
-  episerve-client benchmark leaderboard 3 --rank-by mae
-  episerve-client item download Q1748526042817 output/predictions.tsv -o predictions.tsv
-  episerve-client --cli-version
+  episerve login
+  episerve health
+  episerve list runs
+  episerve run show Q1748526042817
+  episerve benchmark leaderboard 3 --rank-by mae
+  episerve item download Q1748526042817 output/predictions.tsv -o predictions.tsv
+  episerve --cli-version
 
 """ + _ENV_HELP,
     )
@@ -453,7 +453,7 @@ def _build_parser() -> argparse.ArgumentParser:
         sub, "login", "Authenticate and manage tokens", usage="login [-u USER] [-p PASSWORD] | login status",
         description="Log in to the API server and save the daily token as EPISERVE_API_KEY in ./.env.\n"
                     "Commands that change data (trigger-model-run, benchmark create/finalize/...) need it.",
-        examples="episerve-client login -u alice -p secret\nepiserve-client login status",
+        examples="episerve login -u alice -p secret\nepiserve login status",
         notes="Without -u/-p the values EPISERVE_USERNAME and EPISERVE_PASSWORD are used.",
     )
     login_p.add_argument("--username", "-u", metavar="<email>", help="email address of your account")
@@ -477,13 +477,13 @@ def _build_parser() -> argparse.ArgumentParser:
                     "  pathogen-cards\n"
                     "             what is known about a pathogen; by default only published (reviewed) cards",
         notes="see also:\n"
-              "  benchmark list     final benchmarks (episerve-client benchmark -h)\n"
+              "  benchmark list     final benchmarks (episerve benchmark -h)\n"
               "  run show <QID>     one model run\n"
               "  item show <QID>    the full catalog record of any item",
-        examples="episerve-client list runs\n"
-                 "episerve-client --raw list datasets | jq '.[].qid'\n"
-                 "episerve-client list pathogen-cards --status all\n"
-                 "episerve-client list models --api-url http://localhost:8000",
+        examples="episerve list runs\n"
+                 "episerve --raw list datasets | jq '.[].qid'\n"
+                 "episerve list pathogen-cards --status all\n"
+                 "episerve list models --api-url http://localhost:8000",
     )
     list_p.add_argument("type", choices=["datasets", "models", "runs", "pathogen-cards"], metavar="<type>", nargs="?",
                         default=None, help="datasets | models | runs | pathogen-cards")
@@ -496,9 +496,9 @@ def _build_parser() -> argparse.ArgumentParser:
         sub, "item", "Show an item or download its files by QID", usage="item <subcommand> <QID> ...",
         description="Look at any catalog item (dataset, model or model run) by its QID, e.g. Q1748526042817.\n"
                     "'show' reads the CKAN record; 'list-components' and 'download' use the DOIP server.",
-        examples="episerve-client item show Q1748526042817\n"
-                 "episerve-client item list-components Q1748526042817\n"
-                 "episerve-client item download Q1748526042817 output/predictions.tsv -o predictions.tsv",
+        examples="episerve item show Q1748526042817\n"
+                 "episerve item list-components Q1748526042817\n"
+                 "episerve item download Q1748526042817 output/predictions.tsv -o predictions.tsv",
     )
     item_sub = _subcommands(item_p, "item_command")
     item_p.set_defaults(_item_parser=item_p)
@@ -515,8 +515,8 @@ def _build_parser() -> argparse.ArgumentParser:
     dl_p = _command(
         item_sub, "download", "Download a component via DOIP", usage="item download <QID> <component-id> [-o FILE]",
         description="Download one file of an item from the DOIP server. Without -o the bytes go to stdout.",
-        examples="episerve-client item download Q1748526042817 output/predictions.tsv -o predictions.tsv\n"
-                 "episerve-client item download Q1748526042817 output/predictions.tsv | head",
+        examples="episerve item download Q1748526042817 output/predictions.tsv -o predictions.tsv\n"
+                 "episerve item download Q1748526042817 output/predictions.tsv | head",
     )
     dl_p.add_argument("qid", metavar="<QID>", help="item id")
     dl_p.add_argument("component_id", metavar="<component-id>",
@@ -535,10 +535,10 @@ def _build_parser() -> argparse.ArgumentParser:
               "  config                  the model's own parameters, e.g. {\"horizon_weeks\": 4}\n"
               "  data_transformation_sql optional list, one DuckDB filter per input, run on a table 'df'\n\n"
               + _LOGIN_NOTE,
-        examples="episerve-client trigger-model-run params.json\n"
-                 "episerve-client trigger-model-run '{\"model_image\": \"ghcr.io/...\", "
+        examples="episerve trigger-model-run params.json\n"
+                 "episerve trigger-model-run '{\"model_image\": \"ghcr.io/...\", "
                  "\"input_data_files\": [[\"https://...\", \"input.parquet\"]], \"config\": {}}'\n"
-                 "episerve-client benchmark run-spec 3     # a ready-made start for a benchmark run",
+                 "episerve benchmark run-spec 3     # a ready-made start for a benchmark run",
     )
     trigger_p.add_argument("params", metavar="<params>", help="path to a JSON file, or an inline JSON string")
 
@@ -551,9 +551,9 @@ def _build_parser() -> argparse.ArgumentParser:
                     "Prints valid, the problems (the ones trigger-model-run would be refused with) and the\n"
                     "config with the defaults filled in. Exit code 1 when the config is invalid.",
         notes="'list models' shows each model's parameters. valid is null when the card declares none.",
-        examples="episerve-client check-config model__prediction__generic__timesfm "
+        examples="episerve check-config model__prediction__generic__timesfm "
                  "'{\"history_length\": 52, \"prediction_length\": 4}'\n"
-                 "episerve-client check-config Q7611536028271 config.json",
+                 "episerve check-config Q7611536028271 config.json",
     )
     cc_p.add_argument("model", metavar="<model>", help="model name or QID, as printed by 'list models'")
     cc_p.add_argument("config", metavar="<config>", help="path to a JSON file, or an inline JSON object")
@@ -567,8 +567,8 @@ def _build_parser() -> argparse.ArgumentParser:
                     "each with the path in the document). Exit code 1 when there are errors.",
         notes="The version is --spec-version if given, else the one the document's conformsTo names, else the newest.\n"
               "The same check runs offline with 'episerve-validate' from the episerve_specs package.",
-        examples="episerve-client validate fdo.json\n"
-                 "episerve-client validate fdo.json --spec model-card --spec-version 1",
+        examples="episerve validate fdo.json\n"
+                 "episerve validate fdo.json --spec model-card --spec-version 1",
     )
     val_p.add_argument("document", metavar="<document>", help="path to a JSON file, or an inline JSON string")
     val_p.add_argument("--spec", default="model-card", metavar="<spec>", help="spec name (default: model-card)")
@@ -582,7 +582,7 @@ def _build_parser() -> argparse.ArgumentParser:
     run_show_p = _command(
         run_sub, "show", "Show the status of one model run via the API", usage="run show <run-QID>",
         description="Print status, timestamps, computation time and input/output files of one run as JSON.",
-        examples="episerve-client run show Q1748526042817",
+        examples="episerve run show Q1748526042817",
     )
     run_show_p.add_argument("run_id", metavar="<run-QID>", help="the run's id, as printed by 'list runs'")
 
@@ -600,12 +600,12 @@ def _build_parser() -> argparse.ArgumentParser:
                     "card with an unchecked record becomes a draft, card_version goes up, the card is validated\n"
                     "(an invalid result is refused and nothing is written) and committed; the catalog follows\n"
                     "within a minute. Every change takes --dry-run to see the result without writing it.",
-        examples="episerve-client list pathogen-cards --status all\n"
-                 "episerve-client pathogen-card show Q0591625990785\n"
-                 "episerve-client pathogen-card evidence Q0591625990785 --parameter serial_interval\n"
-                 "episerve-client pathogen-card add-record Q8256210769484 record.json --dry-run\n"
-                 "episerve-client pathogen-card review Q8256210769484 ev-0136 ev-0137\n"
-                 "episerve-client pathogen-card publish Q8256210769484",
+        examples="episerve list pathogen-cards --status all\n"
+                 "episerve pathogen-card show Q0591625990785\n"
+                 "episerve pathogen-card evidence Q0591625990785 --parameter serial_interval\n"
+                 "episerve pathogen-card add-record Q8256210769484 record.json --dry-run\n"
+                 "episerve pathogen-card review Q8256210769484 ev-0136 ev-0137\n"
+                 "episerve pathogen-card publish Q8256210769484",
     )
     card_sub = _subcommands(card_p, "card_command")
     card_p.set_defaults(_card_parser=card_p)
@@ -642,10 +642,10 @@ def _build_parser() -> argparse.ArgumentParser:
                     "The parameters fall into four categories: transmission, infection_course (incubation,\n"
                     "latent and infectious period), clinical_course (hospital and ICU delays and stays) and\n"
                     "severity (risks); the output lists them under 'categories'.",
-        examples="episerve-client pathogen-card evidence Q0591625990785 --subtype h1n1pdm09\n"
-                 "episerve-client pathogen-card evidence Q0591625990785 --subtype none     # records without one\n"
-                 "episerve-client pathogen-card evidence Q8256210769484 --parameter hospitalisation_risk --age 85\n"
-                 "episerve-client pathogen-card evidence Q8256210769484 --category transmission",
+        examples="episerve pathogen-card evidence Q0591625990785 --subtype h1n1pdm09\n"
+                 "episerve pathogen-card evidence Q0591625990785 --subtype none     # records without one\n"
+                 "episerve pathogen-card evidence Q8256210769484 --parameter hospitalisation_risk --age 85\n"
+                 "episerve pathogen-card evidence Q8256210769484 --category transmission",
     )
     ev_p.add_argument("--category", choices=["transmission", "infection_course", "clinical_course", "severity"],
                       help="records of the parameters of this category")
@@ -668,8 +668,8 @@ def _build_parser() -> argparse.ArgumentParser:
                     "used, warnings, and the rates derived from the suggestions (beta, sigma, gamma). Only\n"
                     "means, only a basic reproduction number as R0, only records of the subtype; nothing is\n"
                     "averaged. Computed from the card on every call.",
-        examples="episerve-client pathogen-card model-parameters Q8256210769484\n"
-                 "episerve-client pathogen-card model-parameters Q8256210769484 seir --subtype delta",
+        examples="episerve pathogen-card model-parameters Q8256210769484\n"
+                 "episerve pathogen-card model-parameters Q8256210769484 seir --subtype delta",
     )
     mp_p.add_argument("formalism", nargs="?", metavar="<formalism>", help="sir or seir (default: the overview)")
     mp_p.add_argument("--subtype", metavar="<id>", help="with a formalism: one subtype id of the card, or 'none'")
@@ -679,7 +679,7 @@ def _build_parser() -> argparse.ArgumentParser:
         description="Write the card document, as stored now (the catalog may lag behind by a minute), to a\n"
                     "file and print the version it was read at. Edit the file, then upload it with\n"
                     "'put ... --base <version>'.",
-        examples="episerve-client pathogen-card export Q8256210769484 -o card.json")
+        examples="episerve pathogen-card export Q8256210769484 -o card.json")
     exp_p.add_argument("--commit", metavar="<commit>", help="read the card at this lakeFS commit (default: the newest)")
     exp_p.add_argument("-o", "--output", required=True, metavar="<file>", help="where to write the card")
 
@@ -690,7 +690,7 @@ def _build_parser() -> argparse.ArgumentParser:
                     "subtypes, records and notes (spec pathogen-card; status, card_version and record ids are\n"
                     "set by the server). The QID is derived from --name; the metadata record is generated.",
         notes="Every record starts unchecked; the card is a draft until its records are reviewed and it is published.",
-        examples="episerve-client pathogen-card create card.json --name pathogen-card-measles \\\n"
+        examples="episerve pathogen-card create card.json --name pathogen-card-measles \\\n"
                  "    --display-name 'Pathogen card: Measles' --license cc-by --dry-run")
     cr_p.add_argument("card", metavar="<card>", help="path to a JSON file, or inline JSON")
     cr_p.add_argument("--name", required=True, metavar="<name>",
@@ -704,7 +704,7 @@ def _build_parser() -> argparse.ArgumentParser:
         usage="<QID> <fields> [--base COMMIT]",
         description="<fields> is a JSON object with any of: pathogen, diseases, notes (of the card) and\n"
                     "display_name, description, license (of the catalog entry). null removes a field.",
-        examples="episerve-client pathogen-card update Q8256210769484 '{\"notes\": \"...\"}'")
+        examples="episerve pathogen-card update Q8256210769484 '{\"notes\": \"...\"}'")
     up_p.add_argument("fields", metavar="<fields>", help="path to a JSON file, or inline JSON")
     with_base(up_p)
 
@@ -713,7 +713,7 @@ def _build_parser() -> argparse.ArgumentParser:
                                     ("remove-subtype", "Remove a subtype no record uses", False)):
         p = card_command(name, help_, write=True, usage="<QID> <id>" + (" <name>" if needs_name else ""),
                          description=help_ + ".",
-                         examples=f"episerve-client pathogen-card {name} Q8256210769484 omicron"
+                         examples=f"episerve pathogen-card {name} Q8256210769484 omicron"
                                   + (" 'Omicron (B.1.1.529)'" if needs_name else ""))
         p.add_argument("subtype_id", metavar="<id>", help="the subtype id records use, e.g. h3n2")
         if needs_name:
@@ -724,21 +724,21 @@ def _build_parser() -> argparse.ArgumentParser:
         description="Add one record (a JSON object) or several (a list). The server gives them the next free\n"
                     "ids and sets them to unchecked; ids and review in the input are ignored.",
         notes="The subtype of a record must be declared first (add-subtype).",
-        examples="episerve-client pathogen-card add-record Q8256210769484 record.json --dry-run")
+        examples="episerve pathogen-card add-record Q8256210769484 record.json --dry-run")
     add_p.add_argument("records", metavar="<records>", help="path to a JSON file, or inline JSON")
 
     ur_p = card_command(
         "update-record", "Change fields of one record", write=True, usage="<QID> <id> <patch> [--base COMMIT]",
         description="<patch> is a JSON merge patch: the fields given replace the record's, objects are merged,\n"
                     "null removes a field. The record becomes unchecked if its content changed.",
-        examples="episerve-client pathogen-card update-record Q8256210769484 ev-0042 '{\"notes\": \"Table 2.\"}'")
+        examples="episerve pathogen-card update-record Q8256210769484 ev-0042 '{\"notes\": \"Table 2.\"}'")
     ur_p.add_argument("record_id", metavar="<id>", help="the record id, e.g. ev-0042")
     ur_p.add_argument("patch", metavar="<patch>", help="path to a JSON file, or inline JSON")
     with_base(ur_p)
 
     ex_p = card_command("exclude", "Mark a record as not to be used", write=True, usage="<QID> <id> --reason TEXT",
                         description="Set the record's excluded_reason. Records are never deleted.",
-                        examples="episerve-client pathogen-card exclude Q8256210769484 ev-0042 --reason 'duplicate'")
+                        examples="episerve pathogen-card exclude Q8256210769484 ev-0042 --reason 'duplicate'")
     ex_p.add_argument("record_id", metavar="<id>", help="the record id")
     ex_p.add_argument("--reason", required=True, metavar="<text>", help="why the record must not be used")
 
@@ -749,7 +749,7 @@ def _build_parser() -> argparse.ArgumentParser:
                     "in the card and keeps its review mark, but is no longer used. Records are never deleted.",
         notes="Estimates that only share data (e.g. rows of one table by age group) are not repeats:\n"
               "give them the same data_group instead.",
-        examples="episerve-client pathogen-card supersede Q8256210769484 ev-0012 --by ev-0140")
+        examples="episerve pathogen-card supersede Q8256210769484 ev-0012 --by ev-0140")
     su_p.add_argument("record_id", metavar="<id>", help="the record that is replaced")
     su_p.add_argument("--by", required=True, metavar="<id>", help="the record that replaces it")
 
@@ -762,7 +762,7 @@ def _build_parser() -> argparse.ArgumentParser:
         usage="<QID> <id> [<id> ...] [--unchecked] [--base COMMIT]",
         description="Mark records as checked: values, unit, parameter, subtype, location, dates and sample size\n"
                     "agree with the publication. --unchecked takes the mark back.",
-        examples="episerve-client pathogen-card review Q8256210769484 ev-0136 ev-0137")
+        examples="episerve pathogen-card review Q8256210769484 ev-0136 ev-0137")
     rv_p.add_argument("record_ids", metavar="<id>", nargs="+", help="record ids")
     rv_p.add_argument("--unchecked", action="store_true", help="set the records to unchecked instead")
     with_base(rv_p)
@@ -780,8 +780,8 @@ def _build_parser() -> argparse.ArgumentParser:
                     "card record by record: records without an id are new, changed records become unchecked,\n"
                     "missing records are refused (exclude them instead); review marks, status and card_version\n"
                     "of the file are ignored.",
-        examples="episerve-client pathogen-card export Q8256210769484 -o card.json\n"
-                 "episerve-client pathogen-card put Q8256210769484 card.json --base <version> --dry-run")
+        examples="episerve pathogen-card export Q8256210769484 -o card.json\n"
+                 "episerve pathogen-card put Q8256210769484 card.json --base <version> --dry-run")
     put_p.add_argument("card", metavar="<card>", help="path to a JSON file")
     with_base(put_p, required=True)
 
@@ -800,9 +800,9 @@ def _build_parser() -> argparse.ArgumentParser:
                     "  run-spec -> trigger-model-run        run a model on the pinned data\n"
                     "  add-entry -> leaderboard             score the finished run, read the ranking",
         notes="Reading (list, show, run-spec, leaderboard) needs no login; everything else does.",
-        examples="episerve-client benchmark list\n"
-                 "episerve-client benchmark leaderboard 3 --rank-by mae\n"
-                 "episerve-client benchmark add-entry 3 Q1788513584728",
+        examples="episerve benchmark list\n"
+                 "episerve benchmark leaderboard 3 --rank-by mae\n"
+                 "episerve benchmark add-entry 3 Q1788513584728",
     )
     bench_sub = _subcommands(bench_p, "benchmark_command")
     bench_p.set_defaults(_benchmark_parser=bench_p)
@@ -825,11 +825,11 @@ def _build_parser() -> argparse.ArgumentParser:
         usage="benchmark create <params>",
         description="Create a draft benchmark. <params> is the path of a JSON file or an inline JSON string.",
         notes=_BENCHMARK_FIELDS + "\n" + _LOGIN_NOTE,
-        examples="episerve-client benchmark create '{\"name\": \"Influenza A+B 2026\", "
+        examples="episerve benchmark create '{\"name\": \"Influenza A+B 2026\", "
                  "\"dataset_qid\": \"Q9493814122238\", \"target_column\": \"viruslast_normalisiert\", "
                  "\"date_column\": \"datum\", \"filter_column\": \"typ\", \"filter_value\": \"Influenza A+B\", "
                  "\"test_start\": \"2026-04-01\", \"test_end\": \"2026-09-30\"}'\n"
-                 "episerve-client benchmark create benchmark.json",
+                 "episerve benchmark create benchmark.json",
     )
     create_p.add_argument("params", metavar="<params>", help="path to a JSON file, or an inline JSON string")
 
@@ -838,8 +838,8 @@ def _build_parser() -> argparse.ArgumentParser:
         description="Change fields of a draft. Only the fields in <params> change; null clears an optional field.\n"
                     "Final benchmarks cannot be changed: use 'benchmark copy' to start a new draft.",
         notes=_BENCHMARK_FIELDS + "\n" + _LOGIN_NOTE,
-        examples="episerve-client benchmark update 3 '{\"test_end\": \"2026-08-31\"}'\n"
-                 "episerve-client benchmark update 3 '{\"filter_column\": null, \"filter_value\": null}'",
+        examples="episerve benchmark update 3 '{\"test_end\": \"2026-08-31\"}'\n"
+                 "episerve benchmark update 3 '{\"filter_column\": null, \"filter_value\": null}'",
     )
     update_p.add_argument("params", metavar="<params>", help="path to a JSON file, or an inline JSON string")
 
@@ -862,7 +862,7 @@ def _build_parser() -> argparse.ArgumentParser:
             description="Print what a model run needs to use the benchmark's pinned data: the input URL\n"
                         "(with ?version=<data commit>), the SQL, the file name and the forecast length.\n"
                         "The output has the shape of a model-run request.",
-            examples="episerve-client benchmark run-spec 3 > spec.json   # add model_image and the model's own "
+            examples="episerve benchmark run-spec 3 > spec.json   # add model_image and the model's own "
                      "config, then trigger-model-run")
 
     lb_p = with_id(
@@ -874,8 +874,8 @@ def _build_parser() -> argparse.ArgumentParser:
               "  rmse            root mean squared error (lower is better)\n"
               "  coverage        share of observations inside the 80% interval (closest to 0.8 is best)\n"
               "  interval_score  width of the 80% interval plus a penalty for misses (lower is better; default)",
-        examples="episerve-client benchmark leaderboard 3\n"
-                 "episerve-client benchmark leaderboard 3 --rank-by mae --all-runs",
+        examples="episerve benchmark leaderboard 3\n"
+                 "episerve benchmark leaderboard 3 --rank-by mae --all-runs",
     )
     lb_p.add_argument("--rank-by", choices=["mae", "rmse", "coverage", "interval_score"],
                       default="interval_score", help="ranking metric (default: interval_score)")
@@ -887,7 +887,7 @@ def _build_parser() -> argparse.ArgumentParser:
                     "The run must have read its input at the benchmark's pinned commit and have succeeded.\n"
                     "It can take up to about an hour after a run finishes until it is known to the catalog.",
         notes="If the run is refused, the reason is printed and nothing is stored.\n" + _LOGIN_NOTE,
-        examples="episerve-client benchmark add-entry 3 Q1788513584728",
+        examples="episerve benchmark add-entry 3 Q1788513584728",
     )
     add_p.add_argument("run_qid", metavar="<run-QID>", help="the finished model run")
     rm_p = with_id(

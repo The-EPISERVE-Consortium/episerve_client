@@ -240,7 +240,7 @@ def test_should_check_suppressed_when_not_a_tty():
 # --- CLI integration -------------------------------------------------------
 
 def _run(monkeypatch, *argv):
-    monkeypatch.setattr(sys, "argv", ["episerve-client", *argv])
+    monkeypatch.setattr(sys, "argv", ["episerve", *argv])
     with pytest.raises(SystemExit) as exit_info:
         cli.main()
     return exit_info.value.code
@@ -251,14 +251,14 @@ def test_cli_version_prints_version_to_stdout(monkeypatch, capsys):
     monkeypatch.setattr(cli, "__version__", "0.0.6")
     monkeypatch.setattr(update_check, "check_explicitly", lambda *a, **k: None)
     assert _run(monkeypatch, "--cli-version") == 0
-    assert capsys.readouterr().out.strip() == "episerve-client 0.0.6"
+    assert capsys.readouterr().out.strip() == "episerve 0.0.6"
 
 
 def test_version_is_an_alias(monkeypatch, capsys):
     monkeypatch.setattr(cli, "__version__", "0.0.6")
     monkeypatch.setattr(update_check, "check_explicitly", lambda *a, **k: None)
     assert _run(monkeypatch, "--version") == 0
-    assert capsys.readouterr().out.strip() == "episerve-client 0.0.6"
+    assert capsys.readouterr().out.strip() == "episerve 0.0.6"
 
 
 def test_cli_version_reports_update_available(monkeypatch, capsys):
@@ -270,7 +270,7 @@ def test_cli_version_reports_update_available(monkeypatch, capsys):
     rc = _run(monkeypatch, "--cli-version")
     captured = capsys.readouterr()
     assert rc == 1
-    assert captured.out.strip() == "episerve-client 0.0.6"
+    assert captured.out.strip() == "episerve 0.0.6"
     assert "v0.0.7" in captured.err
 
 
@@ -291,7 +291,7 @@ def test_lookup_failure_message_is_generic(monkeypatch, capsys):
         monkeypatch.setattr(update_check, "check_explicitly", _raise)
         assert _run(monkeypatch, "--cli-version") == 2
         captured = capsys.readouterr()
-        assert captured.out.strip() == "episerve-client 0.0.6"
+        assert captured.out.strip() == "episerve 0.0.6"
         assert captured.err.strip().endswith("Cannot reach github.com to check for updates.")
 
 
@@ -316,7 +316,7 @@ def test_automatic_notice_goes_to_stderr_only(monkeypatch, capsys):
         lambda *a, **k: update_check.UpdateInfo(current="0.0.6", latest="v0.0.7"),
     )
     monkeypatch.setattr(cli, "_api", lambda args: _FakeApi())
-    monkeypatch.setattr(sys, "argv", ["episerve-client", "health"])
+    monkeypatch.setattr(sys, "argv", ["episerve", "health"])
 
     cli.main()
 
@@ -329,7 +329,7 @@ def test_no_notice_when_should_check_is_false(monkeypatch, capsys):
     monkeypatch.setattr(update_check, "should_check", lambda **k: False)
     monkeypatch.setattr(update_check, "check_for_update", lambda *a, **k: _never())
     monkeypatch.setattr(cli, "_api", lambda args: _FakeApi())
-    monkeypatch.setattr(sys, "argv", ["episerve-client", "health"])
+    monkeypatch.setattr(sys, "argv", ["episerve", "health"])
 
     cli.main()
 
@@ -342,7 +342,7 @@ def test_no_update_check_flag_disables_the_check(monkeypatch, capsys):
     monkeypatch.delenv(update_check.ENV_OPT_OUT, raising=False)
     monkeypatch.setattr(update_check, "check_for_update", lambda *a, **k: _never())
     monkeypatch.setattr(cli, "_api", lambda args: _FakeApi())
-    monkeypatch.setattr(sys, "argv", ["episerve-client", "--no-update-check", "health"])
+    monkeypatch.setattr(sys, "argv", ["episerve", "--no-update-check", "health"])
 
     cli.main()
 
@@ -360,7 +360,7 @@ def test_network_failure_does_not_break_the_command(monkeypatch, capsys, cache_f
 
     monkeypatch.setattr(update_check, "fetch_latest_tag", _raise)
     monkeypatch.setattr(cli, "_api", lambda args: _FakeApi())
-    monkeypatch.setattr(sys, "argv", ["episerve-client", "health"])
+    monkeypatch.setattr(sys, "argv", ["episerve", "health"])
 
     cli.main()
 
@@ -370,7 +370,7 @@ def test_network_failure_does_not_break_the_command(monkeypatch, capsys, cache_f
 
 
 def test_a_command_is_still_required(monkeypatch, capsys):
-    monkeypatch.setattr(sys, "argv", ["episerve-client", "--raw"])
+    monkeypatch.setattr(sys, "argv", ["episerve", "--raw"])
     with pytest.raises(SystemExit) as exit_info:
         cli.main()
     assert exit_info.value.code == 2
@@ -403,4 +403,4 @@ def test_main_runs_as_a_script_not_only_as_a_package():
     assert "ImportError" not in result.stderr, result.stderr
     assert "attempted relative import" not in result.stderr, result.stderr
     assert result.returncode == 0, result.stderr
-    assert "episerve-client" in result.stdout
+    assert "episerve" in result.stdout
