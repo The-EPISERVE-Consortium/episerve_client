@@ -567,7 +567,8 @@ def _build_parser() -> argparse.ArgumentParser:
                     "Prints valid and the issues (errors and warnings, each with the path in the document).\n"
                     "Exit code 1 when there are errors.",
         notes="The spec is --spec if given, else the one the document's conformsTo names, else 'fdo' for a\n"
-              "metadata record (@type DigitalObject), else 'model-card'.\n"
+              "metadata record (@type DigitalObject), else 'benchmark-definition' for an older definition\n"
+              "(kind episerve.benchmark-definition), else 'model-card'.\n"
               "The version is --spec-version if given, else the one the document's conformsTo names, else the newest.\n"
               "The same check runs offline with 'episerve-validate' from the episerve_specs package.",
         examples="episerve validate model-card.json\n"
@@ -575,7 +576,7 @@ def _build_parser() -> argparse.ArgumentParser:
                  "episerve validate model-card.json --spec model-card --spec-version 1",
     )
     val_p.add_argument("document", metavar="<document>", help="path to a JSON file, or an inline JSON string")
-    val_p.add_argument("--spec", metavar="<spec>", help="spec name (default: from conformsTo, else fdo or model-card)")
+    val_p.add_argument("--spec", metavar="<spec>", help="spec name (default: from conformsTo, else fdo, benchmark-definition or model-card)")
     val_p.add_argument("--spec-version", metavar="<N>", help="spec version (default: from conformsTo, else newest)")
 
     # run

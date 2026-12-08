@@ -87,7 +87,8 @@ When the run has finished, download its results with `item list-components` and
 `validate` checks a JSON document against a platform spec from
 [episerve_specs](https://github.com/The-EPISERVE-Consortium/episerve_specs). Without `--spec` it
 takes the spec the document names in `conformsTo`; a metadata record (`<QID>.fdo.json`, with
-`@type: DigitalObject`) without it is checked against `fdo`, anything else against `model-card`
+`@type: DigitalObject`) without it is checked against `fdo`, an older benchmark definition
+(`kind: episerve.benchmark-definition`) against `benchmark-definition`, anything else against `model-card`
 (the model card, `model-card.json` in a model's repository). It prints `valid` and the issues, each with
 its path in the document. The exit code is 1 when there are errors.
 

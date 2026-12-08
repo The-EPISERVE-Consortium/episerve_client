@@ -716,6 +716,7 @@ def test_list_components_gives_downloadable_ids_and_download_quotes_them():
     ({"conformsTo": [{"@id": "https://api.episerve.zib.de/schemas/benchmark-definition/v1.json"}]},
      "benchmark-definition"),
     ({"@type": "DigitalObject"}, "fdo"),                     # a record without conformsTo
+    ({"kind": "episerve.benchmark-definition", "schema_version": 1}, "benchmark-definition"),  # an older one
     ({"@type": "SoftwareApplication", "name": "m"}, "model-card"),
     ([], "model-card"),
 ])

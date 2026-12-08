@@ -10,7 +10,8 @@ _SPEC_URL = re.compile(r"/schemas/([a-z0-9-]+)/v[0-9]+\.json$")
 def spec_of(document) -> str:
     """The spec a document follows: the one its ``conformsTo`` names (a URL, an object with the URL as
     ``@id``, or a list of them), else ``fdo`` for a metadata record (``@type: DigitalObject``), else
-    ``model-card``."""
+    ``benchmark-definition`` for a definition written before it named its spec
+    (``kind: episerve.benchmark-definition``), else ``model-card``."""
     if isinstance(document, dict):
         conforms = document.get("conformsTo")
         for value in conforms if isinstance(conforms, list) else [conforms]:
@@ -20,6 +21,8 @@ def spec_of(document) -> str:
                 return match.group(1)
         if document.get("@type") == "DigitalObject":
             return "fdo"
+        if document.get("kind") == "episerve.benchmark-definition":
+            return "benchmark-definition"
     return "model-card"
 
 
