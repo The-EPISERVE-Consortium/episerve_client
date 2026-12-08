@@ -1,6 +1,6 @@
 # Data, models and runs
 
-Every item on the platform (a dataset, a model, a model run, a pathogen card) has a QID such as
+Every item on the platform (a dataset, a model, a model run, a pathogen or scenario card) has a QID such as
 `Q1748526042817`. The `list` commands print them.
 
 ## Find data
@@ -10,6 +10,7 @@ episerve list datasets                  # processed datasets: QID, name, descrip
 episerve list models                    # forecast models: image, tag, parameters
 episerve list runs                      # model runs: status, times, input and output files
 episerve list pathogen-cards            # see Pathogen cards
+episerve list scenario-cards            # see Scenario cards
 ```
 
 Show one item and download its files:
