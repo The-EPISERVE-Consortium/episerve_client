@@ -98,6 +98,16 @@ client.get_pathogen_card_history(Q, "ev-0042")
 
 The rules the server applies are described in [Pathogen cards](pathogen-cards.md).
 
+## Scenario cards
+
+```python
+scenarios = client.list_scenario_cards("all")       # published | draft | all
+scenario = client.get_scenario_card("Q2455992909918")   # with valid, issues, pathogen_card_checked
+pin = client.pin_pathogen_card("Q8256210769484")["pin"]  # {"qid", "commit", "sha256"}, from the DOIP server
+```
+
+See [Scenario cards](scenario-cards.md).
+
 ## One service only
 
 The three services also have their own clients:

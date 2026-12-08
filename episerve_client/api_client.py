@@ -107,6 +107,15 @@ class EpiserveApiClient:
         """One card with its document and validation result; ``version`` is a lakeFS commit."""
         return self._get(f"/pathogen-cards/{qid}", params={"version": version} if version else None)
 
+    def list_scenario_cards(self, status: str = "published") -> list[dict]:
+        """Scenario cards: ``published`` (the default), ``draft`` or ``all``."""
+        return self._get("/scenario-cards", params={"status": status})
+
+    def get_scenario_card(self, qid: str, version: str | None = None) -> dict:
+        """One scenario card with its document and validation result, including the check against the
+        pathogen card it pins; ``version`` is a lakeFS commit."""
+        return self._get(f"/scenario-cards/{qid}", params={"version": version} if version else None)
+
     def get_pathogen_evidence(self, qid: str, parameter: str | None = None, subtype: str | None = None,
                               include_excluded: bool = False, version: str | None = None,
                               age: float | None = None, sex: str | None = None,

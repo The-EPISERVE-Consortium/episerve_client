@@ -16,6 +16,7 @@ nav = [
   { "Data, models and runs" = "data-and-runs.md" },
   { "Benchmarks" = "benchmarks.md" },
   { "Pathogen cards" = "pathogen-cards.md" },
+  { "Scenario cards" = "scenario-cards.md" },
   { "Python library" = "python-library.md" },
   { "CLI reference" = "cli-reference.md" },
   { "Development" = "development.md" },

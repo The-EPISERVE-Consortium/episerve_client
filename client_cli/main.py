@@ -161,11 +161,13 @@ def cmd_list(args):
     if args.type is None:
         args._list_parser.print_help(sys.stderr)
         sys.exit(0)
-    if args.status and args.type != "pathogen-cards":
-        args._list_parser.error("--status is only for 'list pathogen-cards'")
+    if args.status and args.type not in ("pathogen-cards", "scenario-cards"):
+        args._list_parser.error("--status is only for 'list pathogen-cards' and 'list scenario-cards'")
     client = _api(args)
     if args.type == "pathogen-cards":
         result = client.list_pathogen_cards(args.status or "published")
+    elif args.type == "scenario-cards":
+        result = client.list_scenario_cards(args.status or "published")
     else:
         result = {
             "datasets":     client.list_datasets,
@@ -238,6 +240,13 @@ def cmd_pathogen_card(args):
     client = _api(args)
     command = args.card_command
     dry = getattr(args, "dry_run", False)
+    if command == "pin":
+        result = _doip(args).pin_pathogen_card(args.qid, args.commit)
+        print(f"  card_version {result['card_version'] or '?'}, status {result['status'] or '?'}"
+              + ("" if result["status"] == "published" else
+                 " (a published scenario should pin a published card)"), file=sys.stderr)
+        _out(result["pin"], args.raw)
+        return
     if command == "show":
         result = client.get_pathogen_card(args.qid, version=args.commit)
     elif command == "evidence":
@@ -293,6 +302,16 @@ def cmd_pathogen_card(args):
     if dry and not getattr(args, "show_card", False) and isinstance(result, dict):
         result = {k: v for k, v in result.items() if k not in ("card", "fdo")}
     _out(result, args.raw)
+
+
+def cmd_scenario_card(args):
+    if args.scenario_command is None:
+        args._scenario_parser.print_help(sys.stderr)
+        sys.exit(0)
+    result = _api(args).get_scenario_card(args.qid, version=args.commit)
+    _out(result, args.raw)
+    if result.get("valid") is False:
+        sys.exit(1)
 
 
 def cmd_benchmark(args):
@@ -468,14 +487,17 @@ def _build_parser() -> argparse.ArgumentParser:
 
     # list
     list_p = _command(
-        sub, "list", "List datasets, models, model runs or pathogen cards", usage="list <type> [--status STATUS]",
+        sub, "list", "List datasets, models, model runs, pathogen or scenario cards", usage="list <type> [--status STATUS]",
         description="List items from the EPISERVE API server as JSON.\n\n"
                     "types:\n"
                     "  datasets   processed datasets in the catalog (QID, name, description, DOIP link, ...)\n"
                     "  models     registered forecast models (docker image and tag, description, ...)\n"
                     "  runs       all model runs with status, timestamps and input/output files\n"
                     "  pathogen-cards\n"
-                    "             what is known about a pathogen; by default only published (reviewed) cards",
+                    "             what is known about a pathogen; by default only published (reviewed) cards\n"
+                    "  scenario-cards\n"
+                    "             the start of a simulation (pathogen values, population, initial state);\n"
+                    "             by default only published cards",
         notes="see also:\n"
               "  benchmark list     final benchmarks (episerve benchmark -h)\n"
               "  run show <QID>     one model run\n"
@@ -485,10 +507,11 @@ def _build_parser() -> argparse.ArgumentParser:
                  "episerve list pathogen-cards --status all\n"
                  "episerve list models --api-url http://localhost:8000",
     )
-    list_p.add_argument("type", choices=["datasets", "models", "runs", "pathogen-cards"], metavar="<type>", nargs="?",
-                        default=None, help="datasets | models | runs | pathogen-cards")
+    list_p.add_argument("type", choices=["datasets", "models", "runs", "pathogen-cards", "scenario-cards"],
+                        metavar="<type>", nargs="?", default=None,
+                        help="datasets | models | runs | pathogen-cards | scenario-cards")
     list_p.add_argument("--status", choices=["published", "draft", "all"],
-                        help="pathogen-cards only (default: published)")
+                        help="pathogen-cards and scenario-cards only (default: published)")
     list_p.set_defaults(_list_parser=list_p)
 
     # item
@@ -596,7 +619,7 @@ def _build_parser() -> argparse.ArgumentParser:
         sub, "pathogen-card", "Read, create and change pathogen cards", usage="pathogen-card <subcommand> <QID>",
         description="A pathogen card collects estimates of epidemiological parameters of one pathogen, each with\n"
                     "its source. A card with status 'draft' has not been reviewed.\n\n"
-                    "reading (no login):  show, evidence, model-parameters, export\n"
+                    "reading (no login):  show, evidence, model-parameters, export, pin\n"
                     "changing (login, right 'pathogen-cards'):\n"
                     "  create, update, add-subtype, rename-subtype, remove-subtype,\n"
                     "  add-record, update-record, exclude, supersede, include, review, publish, withdraw, put,\n"
@@ -795,6 +818,36 @@ def _build_parser() -> argparse.ArgumentParser:
                                     "and the records. Needs a login.")
     hi_p.add_argument("record_id", metavar="<id>", nargs="?", help="only the changes of this record")
 
+    pin_p = card_command(
+        "pin", "Print what a scenario card needs to pin this card", usage="<QID> [--commit COMMIT]",
+        description="Print {\"qid\", \"commit\", \"sha256\"} for pathogen.card of a scenario card: the newest\n"
+                    "commit of the card (or --commit) and the SHA-256 of pathogen-card.json at that commit,\n"
+                    "read from the DOIP server. The card's status and version go to stderr.",
+        notes="A scenario reads the card at exactly this commit; the checksum must match.",
+        examples="episerve pathogen-card pin Q8256210769484\n"
+                 "episerve --raw pathogen-card pin Q8256210769484 > pin.json")
+    pin_p.add_argument("--commit", metavar="<commit>", help="pin this lakeFS commit (default: the newest)")
+
+    # scenario-card
+    sc_p = _command(
+        sub, "scenario-card", "Read scenario cards", usage="scenario-card show <QID> [--commit COMMIT]",
+        description="A scenario card describes the start of a simulation: the pathogen with its parameter\n"
+                    "values (records of a pinned pathogen card, or set by hand with a source), the population\n"
+                    "and the initial state. Cards are written by hand into the lakeFS repository\n"
+                    "scenario-cards; a card with status 'draft' is not released.",
+        examples="episerve list scenario-cards --status all\n"
+                 "episerve scenario-card show Q2455992909918")
+    sc_sub = _subcommands(sc_p, "scenario_command")
+    sc_p.set_defaults(_scenario_parser=sc_p)
+    show_sc = _command(sc_sub, "show", "Show a scenario card with its validation result",
+                       usage="scenario-card show <QID> [--commit COMMIT]",
+                       description="Print a scenario card: catalog fields, the document and the validation issues,\n"
+                                   "including the check against the pathogen card it pins (read at the pinned\n"
+                                   "commit, checksum compared). Exits with 1 when the card is not valid.")
+    show_sc.add_argument("qid", metavar="<QID>", help="card id, as printed by 'list scenario-cards'")
+    show_sc.add_argument("--commit", metavar="<commit>",
+                         help="read the card at this lakeFS commit (default: the one the catalog links to)")
+
     # benchmark
     bench_p = _command(
         sub, "benchmark", "Design benchmarks, read leaderboards, add runs", usage="benchmark <subcommand> ...",
@@ -926,6 +979,7 @@ def main():
         "check-config":       cmd_check_config,
         "validate":           cmd_validate,
         "pathogen-card":      cmd_pathogen_card,
+        "scenario-card":      cmd_scenario_card,
         "benchmark":          cmd_benchmark,
     }
 

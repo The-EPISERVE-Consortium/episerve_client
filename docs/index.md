@@ -5,12 +5,13 @@ The same functions are available as a Python library.
 
 With it you can:
 
-- **find data**: list the datasets, models, model runs and pathogen cards in the catalog,
+- **find data**: list the datasets, models, model runs, pathogen and scenario cards in the catalog,
   show any item by its QID and download its files;
 - **run models**: check a model configuration, start a run and follow it;
 - **compare models**: design benchmarks, score finished runs and read the leaderboards;
 - **work with pathogen cards**: read the published estimates of a pathogen, and add, correct,
-  review and publish them.
+  review and publish them;
+- **read scenario cards**: the start of a simulation, with values pinned to a pathogen card.
 
 Reading needs no account. Starting runs and changing benchmarks or pathogen cards needs a
 login.

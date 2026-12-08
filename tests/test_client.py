@@ -729,3 +729,85 @@ def test_validate_uses_the_spec_the_document_names(document, spec):
         api.validate(document)
         api.validate(document, spec="pathogen-card")
     assert [c.args[0] for c in post.call_args_list] == [f"/validate/{spec}", "/validate/pathogen-card"]
+
+
+class TestScenarioCards:
+    def setup_method(self):
+        self.client = EpiserveApiClient("https://your-api-server")
+
+    def call(self, method, *args, **kwargs):
+        with patch.object(self.client._http, "get", return_value=_respond([])) as get:
+            getattr(self.client, method)(*args, **kwargs)
+        return get.call_args.args[0], get.call_args.kwargs.get("params")
+
+    def test_list_and_show(self):
+        assert self.call("list_scenario_cards") == ("/scenario-cards", {"status": "published"})
+        assert self.call("list_scenario_cards", "all") == ("/scenario-cards", {"status": "all"})
+        assert self.call("get_scenario_card", "Q1") == ("/scenario-cards/Q1", None)
+        assert self.call("get_scenario_card", "Q1", version="abc") == ("/scenario-cards/Q1", {"version": "abc"})
+
+    def test_facade(self):
+        client = EpiserveClient()
+        with patch.object(client.api, "list_scenario_cards", return_value=[]) as listed, \
+                patch.object(client.api, "get_scenario_card", return_value={}) as shown, \
+                patch.object(client.doip, "pin_pathogen_card", return_value={}) as pinned:
+            client.list_scenario_cards("all")
+            client.get_scenario_card("Q1", "c")
+            client.pin_pathogen_card("Q2", "d")
+        listed.assert_called_once_with("all")
+        shown.assert_called_once_with("Q1", "c")
+        pinned.assert_called_once_with("Q2", "d")
+
+    def test_cli_help(self):
+        result = subprocess.run([sys.executable, "-m", "client_cli.main", "scenario-card", "show", "--help"],
+                                capture_output=True, text=True)
+        assert result.returncode == 0 and "--commit" in result.stdout
+        result = subprocess.run([sys.executable, "-m", "client_cli.main", "list", "--help"],
+                                capture_output=True, text=True)
+        assert "scenario-cards" in result.stdout
+
+
+class TestPin:
+    CARD = b'{"card": {"card_version": "0.3.0", "status": "draft"}, "records": []}'
+    COMMIT = "c" * 64
+
+    def test_pins_the_newest_commit_with_the_checksum_of_the_bytes(self):
+        import hashlib
+        client = EpiserveDoipClient("https://your-doip-server")
+        asked = []
+
+        def download(qid, component, version=None):
+            asked.append((qid, component, version))
+            yield self.CARD
+
+        with patch("episerve_client.doip_client.httpx.get",
+                   return_value=_respond({"versions": [{"commit_id": self.COMMIT}]})) as get, \
+                patch.object(client, "download", side_effect=download):
+            result = client.pin_pathogen_card("q8256210769484")
+        assert get.call_args.args[0] == "https://your-doip-server/doip/versions/q8256210769484"
+        assert asked == [("q8256210769484", "pathogen-card.json", self.COMMIT)]
+        assert result == {"pin": {"qid": "Q8256210769484", "commit": self.COMMIT,
+                                  "sha256": hashlib.sha256(self.CARD).hexdigest()},
+                          "status": "draft", "card_version": "0.3.0"}
+
+    def test_a_given_commit_is_not_looked_up(self):
+        client = EpiserveDoipClient("https://your-doip-server")
+        with patch("episerve_client.doip_client.httpx.get") as get, \
+                patch.object(client, "download", return_value=iter([b"not json"])):
+            result = client.pin_pathogen_card("Q1", "d" * 64)
+        get.assert_not_called()
+        assert result["pin"]["commit"] == "d" * 64 and result["status"] == ""
+
+    def test_an_unknown_card_is_an_error(self):
+        client = EpiserveDoipClient("https://your-doip-server")
+        with patch("episerve_client.doip_client.httpx.get", return_value=_respond({"versions": []})):
+            with pytest.raises(ValueError):
+                client.pin_pathogen_card("Q1")
+
+    def test_download_passes_the_version(self):
+        client = EpiserveDoipClient("https://your-doip-server")
+        stream = MagicMock()
+        stream.__enter__.return_value.iter_bytes.return_value = [b"x"]
+        with patch("episerve_client.doip_client.httpx.stream", return_value=stream) as opened:
+            assert list(client.download("Q1", "pathogen-card.json", version="abc")) == [b"x"]
+        assert opened.call_args.kwargs["params"] == {"version": "abc"}

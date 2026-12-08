@@ -83,6 +83,17 @@ class EpiserveClient:
     def get_pathogen_model_parameters(self, qid: str, formalism: str | None = None, **kwargs) -> dict:
         return self.api.get_pathogen_model_parameters(qid, formalism, **kwargs)
 
+    def pin_pathogen_card(self, qid: str, commit: str | None = None) -> dict:
+        return self.doip.pin_pathogen_card(qid, commit)
+
+    # --- scenario cards ---
+
+    def list_scenario_cards(self, status: str = "published") -> list[dict]:
+        return self.api.list_scenario_cards(status)
+
+    def get_scenario_card(self, qid: str, version: str | None = None) -> dict:
+        return self.api.get_scenario_card(qid, version)
+
     # writing pathogen cards: see EpiserveApiClient for the arguments
     def get_pathogen_card_document(self, *args, **kwargs):
         return self.api.get_pathogen_card_document(*args, **kwargs)
