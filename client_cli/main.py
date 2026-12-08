@@ -563,16 +563,16 @@ def _build_parser() -> argparse.ArgumentParser:
         sub, "validate", "Validate a document (e.g. a model card) against a platform spec",
         usage="validate <document> [--spec SPEC] [--spec-version N]",
         description="Validate a JSON document against a spec of episerve_specs on the API server, e.g. a\n"
-                    "model card (fdo.json in a model's repository) or an object's metadata record (<QID>.fdo.json).\n"
+                    "model card (model-card.json in a model's repository) or an object's metadata record (<QID>.fdo.json).\n"
                     "Prints valid and the issues (errors and warnings, each with the path in the document).\n"
                     "Exit code 1 when there are errors.",
         notes="The spec is --spec if given, else the one the document's conformsTo names, else 'fdo' for a\n"
               "metadata record (@type DigitalObject), else 'model-card'.\n"
               "The version is --spec-version if given, else the one the document's conformsTo names, else the newest.\n"
               "The same check runs offline with 'episerve-validate' from the episerve_specs package.",
-        examples="episerve validate fdo.json\n"
+        examples="episerve validate model-card.json\n"
                  "episerve validate Q6815749968914.fdo.json\n"
-                 "episerve validate fdo.json --spec model-card --spec-version 1",
+                 "episerve validate model-card.json --spec model-card --spec-version 1",
     )
     val_p.add_argument("document", metavar="<document>", help="path to a JSON file, or an inline JSON string")
     val_p.add_argument("--spec", metavar="<spec>", help="spec name (default: from conformsTo, else fdo or model-card)")

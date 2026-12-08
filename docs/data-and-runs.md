@@ -88,12 +88,12 @@ When the run has finished, download its results with `item list-components` and
 [episerve_specs](https://github.com/The-EPISERVE-Consortium/episerve_specs). Without `--spec` it
 takes the spec the document names in `conformsTo`; a metadata record (`<QID>.fdo.json`, with
 `@type: DigitalObject`) without it is checked against `fdo`, anything else against `model-card`
-(the model card, `fdo.json` in a model's repository). It prints `valid` and the issues, each with
+(the model card, `model-card.json` in a model's repository). It prints `valid` and the issues, each with
 its path in the document. The exit code is 1 when there are errors.
 
 ```bash
-episerve validate fdo.json                     # a model card
+episerve validate model-card.json                     # a model card
 episerve validate Q6815749968914.fdo.json      # a metadata record: spec fdo
-episerve validate fdo.json --spec model-card --spec-version 1
+episerve validate model-card.json --spec model-card --spec-version 1
 episerve validate card.json --spec pathogen-card
 ```

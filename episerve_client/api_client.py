@@ -82,7 +82,7 @@ class EpiserveApiClient:
         return self._get(f"/schemas/{spec}/v{version}.json")
 
     def validate(self, document: dict, spec: str | None = None, version: str | int | None = None) -> dict:
-        """Validate a document (e.g. a model's fdo.json) against a spec.
+        """Validate a document (e.g. a model's model-card.json) against a spec.
 
         Without ``spec``, the spec is the one the document names in ``conformsTo``, else ``fdo`` for a
         metadata record (``@type: DigitalObject``), else ``model-card`` (see :func:`spec_of`).

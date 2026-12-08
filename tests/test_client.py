@@ -411,7 +411,7 @@ class TestSpecsAndConfigCheck:
     def test_validate_command_exit_code(self, monkeypatch, tmp_path, valid, code):
         from client_cli import main as cli
 
-        doc = tmp_path / "fdo.json"
+        doc = tmp_path / "model-card.json"
         doc.write_text('{"name": "m"}')
         calls = []
 
