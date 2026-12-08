@@ -94,6 +94,28 @@ class EpiserveClient:
     def get_scenario_card(self, qid: str, version: str | None = None) -> dict:
         return self.api.get_scenario_card(qid, version)
 
+    # writing scenario cards: see EpiserveApiClient for the arguments
+    def create_scenario_card(self, *args, **kwargs):
+        return self.api.create_scenario_card(*args, **kwargs)
+
+    def get_scenario_card_document(self, *args, **kwargs):
+        return self.api.get_scenario_card_document(*args, **kwargs)
+
+    def replace_scenario_card(self, *args, **kwargs):
+        return self.api.replace_scenario_card(*args, **kwargs)
+
+    def update_scenario_card(self, *args, **kwargs):
+        return self.api.update_scenario_card(*args, **kwargs)
+
+    def publish_scenario_card(self, *args, **kwargs):
+        return self.api.publish_scenario_card(*args, **kwargs)
+
+    def withdraw_scenario_card(self, *args, **kwargs):
+        return self.api.withdraw_scenario_card(*args, **kwargs)
+
+    def get_scenario_card_history(self, *args, **kwargs):
+        return self.api.get_scenario_card_history(*args, **kwargs)
+
     # writing pathogen cards: see EpiserveApiClient for the arguments
     def get_pathogen_card_document(self, *args, **kwargs):
         return self.api.get_pathogen_card_document(*args, **kwargs)

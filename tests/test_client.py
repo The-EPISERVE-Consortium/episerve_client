@@ -811,3 +811,41 @@ class TestPin:
         with patch("episerve_client.doip_client.httpx.stream", return_value=stream) as opened:
             assert list(client.download("Q1", "pathogen-card.json", version="abc")) == [b"x"]
         assert opened.call_args.kwargs["params"] == {"version": "abc"}
+
+
+class TestScenarioCardWrites:
+    def setup_method(self):
+        self.client = EpiserveApiClient("https://your-api-server")
+
+    def send(self, method, *args, **kwargs):
+        with patch.object(self.client._http, "request", return_value=_respond({})) as request:
+            getattr(self.client, method)(*args, **kwargs)
+        call = request.call_args
+        return call.args[0], call.args[1], call.kwargs.get("json"), call.kwargs.get("params")
+
+    def test_requests(self):
+        assert self.send("create_scenario_card", "T", {"scenario": {}}, dry_run=True) == (
+            "POST", "/scenario-cards",
+            {"display_name": "T", "description": "", "license": "cc-zero", "card": {"scenario": {}}},
+            {"dry_run": "true"})
+        assert self.send("replace_scenario_card", "Q1", {"a": 1}, "b" * 64) == (
+            "PUT", "/scenario-cards/Q1/document", {"a": 1}, {"base": "b" * 64})
+        assert self.send("update_scenario_card", "Q1", {"description": "x"}) == (
+            "PATCH", "/scenario-cards/Q1", {"description": "x"}, None)
+        assert self.send("publish_scenario_card", "Q1") == ("POST", "/scenario-cards/Q1/publish", None, None)
+        assert self.send("withdraw_scenario_card", "Q1", "why") == (
+            "POST", "/scenario-cards/Q1/withdraw", {"reason": "why"}, None)
+
+    def test_reads(self):
+        with patch.object(self.client._http, "get", return_value=_respond({})) as get:
+            self.client.get_scenario_card_document("Q1", "c")
+            assert get.call_args.args[0] == "/scenario-cards/Q1/document"
+            assert get.call_args.kwargs["params"] == {"version": "c"}
+            self.client.get_scenario_card_history("Q1")
+            assert get.call_args.args[0] == "/scenario-cards/Q1/history"
+
+    @pytest.mark.parametrize("command", ["create", "put", "update", "publish", "withdraw", "history", "export"])
+    def test_cli_help(self, command):
+        result = subprocess.run([sys.executable, "-m", "client_cli.main", "scenario-card", command, "--help"],
+                                capture_output=True, text=True)
+        assert result.returncode == 0 and f"scenario-card {command}" in result.stdout

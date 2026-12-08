@@ -47,9 +47,26 @@ a published scenario should pin a published card. Then name records by id:
 
 ## Writing
 
-Scenario cards are written by hand: validate the card with `episerve validate card.json`, then
-an administrator uploads it with its metadata record to the lakeFS repository `scenario-cards`.
-The catalog shows it within the hour, in the group `type-scenario-card`.
+Writing needs an account with the right `scenario-cards`; log in with `episerve login`. Every change
+takes `--dry-run`: the server checks it and shows the result, but writes nothing. A change that would
+make the card invalid is refused, and nothing is written.
+
+```bash
+episerve scenario-card create card.json --display-name 'Scenario card: ...' --dry-run
+episerve scenario-card create card.json --display-name 'Scenario card: ...'
+episerve scenario-card export Q2455992909918 -o card.json   # prints the version
+# edit card.json
+episerve scenario-card put Q2455992909918 card.json --base <version> --dry-run
+episerve scenario-card update Q2455992909918 '{"description": "..."}'
+episerve scenario-card publish Q2455992909918
+episerve scenario-card withdraw Q2455992909918 --reason 'wrong population'
+episerve scenario-card history Q2455992909918
+```
+
+The server keeps these rules: the QID comes from `scenario.id`, which cannot change; a new card is a
+draft with version 0.1.0; only `publish` and `withdraw` change the status (the author decides, there
+is no review); `put` raises the minor version, `update` the patch version. The catalog shows a
+change within a minute.
 
 In Python:
 
@@ -60,4 +77,10 @@ client = EpiserveClient(api_url="https://api.episerve.zib.de", doip_url="https:/
 pin = client.pin_pathogen_card("Q8256210769484")["pin"]
 card = client.get_scenario_card("Q2455992909918")
 print(card["valid"], card["issues"])
+
+# changes need a token with the right 'scenario-cards'
+client.create_scenario_card("Scenario card: ...", scenario, dry_run=True)
+stored = client.get_scenario_card_document("Q2455992909918")
+client.replace_scenario_card("Q2455992909918", edited, stored["version"], dry_run=True)
+client.publish_scenario_card("Q2455992909918")
 ```

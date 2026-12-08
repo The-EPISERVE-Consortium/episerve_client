@@ -308,10 +308,41 @@ def cmd_scenario_card(args):
     if args.scenario_command is None:
         args._scenario_parser.print_help(sys.stderr)
         sys.exit(0)
-    result = _api(args).get_scenario_card(args.qid, version=args.commit)
+    client = _api(args)
+    command = args.scenario_command
+    dry = getattr(args, "dry_run", False)
+    if command == "show":
+        result = client.get_scenario_card(args.qid, version=args.commit)
+        _out(result, args.raw)
+        if result.get("valid") is False:
+            sys.exit(1)
+        return
+    if command == "export":
+        stored = client.get_scenario_card_document(args.qid, version=args.commit)
+        with open(args.output, "w", encoding="utf-8") as f:
+            json.dump(stored["card"], f, indent=2, ensure_ascii=False)
+            f.write("\n")
+        result = {"qid": stored["qid"], "version": stored["version"], "card_version": stored.get("card_version", ""),
+                  "status": stored["status"], "file": args.output,
+                  "next": f"edit the file, then: scenario-card put {stored['qid']} {args.output} "
+                          f"--base {stored['version']}"}
+    elif command == "create":
+        result = client.create_scenario_card(args.display_name, _load_json(args.card),
+                                             description=args.description or "", license=args.license,
+                                             dry_run=dry)
+    elif command == "put":
+        result = client.replace_scenario_card(args.qid, _load_json(args.card), args.base, dry_run=dry)
+    elif command == "update":
+        result = client.update_scenario_card(args.qid, _load_json(args.fields), base=args.base, dry_run=dry)
+    elif command == "publish":
+        result = client.publish_scenario_card(args.qid, dry_run=dry)
+    elif command == "withdraw":
+        result = client.withdraw_scenario_card(args.qid, args.reason, dry_run=dry)
+    else:  # history
+        result = client.get_scenario_card_history(args.qid)
+    if dry and not getattr(args, "show_card", False) and isinstance(result, dict):
+        result = {k: v for k, v in result.items() if k not in ("card", "fdo")}
     _out(result, args.raw)
-    if result.get("valid") is False:
-        sys.exit(1)
 
 
 def cmd_benchmark(args):
@@ -830,13 +861,20 @@ def _build_parser() -> argparse.ArgumentParser:
 
     # scenario-card
     sc_p = _command(
-        sub, "scenario-card", "Read scenario cards", usage="scenario-card show <QID> [--commit COMMIT]",
+        sub, "scenario-card", "Read, create and change scenario cards", usage="scenario-card <subcommand> <QID>",
         description="A scenario card describes the start of a simulation: the pathogen with its parameter\n"
                     "values (records of a pinned pathogen card, or set by hand with a source), the population\n"
-                    "and the initial state. Cards are written by hand into the lakeFS repository\n"
-                    "scenario-cards; a card with status 'draft' is not released.",
+                    "and the initial state. A card with status 'draft' is not released.\n\n"
+                    "reading (no login):  show, export\n"
+                    "changing (login, right 'scenario-cards'):  create, put, update, publish, withdraw, history\n\n"
+                    "The server validates every change: the card against the spec scenario-card, and against\n"
+                    "the pathogen card it pins (read at the pinned commit, checksum compared). An invalid\n"
+                    "result is refused and nothing is written. Every change takes --dry-run.",
+        notes="Pin a pathogen card with 'episerve pathogen-card pin <QID>'.",
         examples="episerve list scenario-cards --status all\n"
-                 "episerve scenario-card show Q2455992909918")
+                 "episerve scenario-card show Q2455992909918\n"
+                 "episerve scenario-card create card.json --display-name 'Scenario card: ...' --dry-run\n"
+                 "episerve scenario-card publish Q2455992909918")
     sc_sub = _subcommands(sc_p, "scenario_command")
     sc_p.set_defaults(_scenario_parser=sc_p)
     show_sc = _command(sc_sub, "show", "Show a scenario card with its validation result",
@@ -847,6 +885,65 @@ def _build_parser() -> argparse.ArgumentParser:
     show_sc.add_argument("qid", metavar="<QID>", help="card id, as printed by 'list scenario-cards'")
     show_sc.add_argument("--commit", metavar="<commit>",
                          help="read the card at this lakeFS commit (default: the one the catalog links to)")
+
+    def sc_command(name, help_, *, usage, description, examples="", qid=True, write=False):
+        p = _command(sc_sub, name, help_, usage=f"scenario-card {name} {usage}", description=description,
+                     examples=examples)
+        if qid:
+            p.add_argument("qid", metavar="<QID>", help="card id, as printed by 'list scenario-cards'")
+        if write:
+            p.add_argument("--dry-run", action="store_true", help="apply and validate the change, but write nothing")
+            p.add_argument("--show-card", action="store_true",
+                           help="with --dry-run: also print the card and its metadata record as they would be")
+        return p
+
+    sc_exp = sc_command("export", "Save a scenario card to a file for editing", usage="<QID> -o FILE [--commit COMMIT]",
+                        description="Write the card, as stored now (the catalog may lag behind), to a file and\n"
+                                    "print the version it was read at. Edit it, then upload it with\n"
+                                    "'put ... --base <version>'.",
+                        examples="episerve scenario-card export Q2455992909918 -o card.json")
+    sc_exp.add_argument("-o", "--output", required=True, metavar="<file>", help="where to write the card")
+    sc_exp.add_argument("--commit", metavar="<commit>", help="read the card at this lakeFS commit (default: the newest)")
+
+    sc_cr = sc_command(
+        "create", "Create a scenario card as a draft", qid=False, write=True,
+        usage="<card> --display-name TITLE [--description TEXT] [--license ID]",
+        description="Create a scenario card. <card> is a JSON file or inline JSON with scenario, pathogen and\n"
+                    "population (spec scenario-card; conformsTo, status and card_version are set by the\n"
+                    "server). The QID comes from scenario.id; the metadata record is generated.",
+        examples="episerve scenario-card create card.json \\\n"
+                 "    --display-name 'Scenario card: Delta, one million' --dry-run")
+    sc_cr.add_argument("card", metavar="<card>", help="path to a JSON file, or inline JSON")
+    sc_cr.add_argument("--display-name", required=True, metavar="<title>", help="the title in the catalog")
+    sc_cr.add_argument("--description", metavar="<text>", help="the introduction shown in the catalog")
+    sc_cr.add_argument("--license", default="cc-zero", metavar="<id>", help="a catalog licence id (default: cc-zero)")
+
+    sc_put = sc_command("put", "Replace a scenario card by an edited copy", write=True,
+                        usage="<QID> <card> --base COMMIT",
+                        description="Upload the whole edited card. scenario.id cannot change; status and version\n"
+                                    "are set by the server (a new document raises the minor version).",
+                        examples="episerve scenario-card put Q2455992909918 card.json --base <version> --dry-run")
+    sc_put.add_argument("card", metavar="<card>", help="path to a JSON file, or inline JSON")
+    sc_put.add_argument("--base", required=True, metavar="<commit>",
+                        help="the version you exported: refuse the change if the card changed since then")
+
+    sc_up = sc_command("update", "Change the title, description or licence of the catalog entry", write=True,
+                       usage="<QID> <fields> [--base COMMIT]",
+                       description="<fields> is a JSON object with any of display_name, description, license.",
+                       examples="episerve scenario-card update Q2455992909918 '{\"description\": \"...\"}'")
+    sc_up.add_argument("fields", metavar="<fields>", help="path to a JSON file, or inline JSON")
+    sc_up.add_argument("--base", metavar="<commit>", help="refuse the change if the card changed since this version")
+
+    sc_command("publish", "Release a scenario card for use", write=True, usage="<QID>",
+               description="Set the status to published. The author decides; there is no review.",
+               examples="episerve scenario-card publish Q2455992909918")
+    sc_wd = sc_command("withdraw", "Set a published scenario card back to draft", write=True,
+                       usage="<QID> --reason TEXT", description="Set the status to draft; the reason goes into the history.",
+                       examples="episerve scenario-card withdraw Q2455992909918 --reason 'wrong population'")
+    sc_wd.add_argument("--reason", required=True, metavar="<text>", help="why the card is withdrawn")
+    sc_command("history", "Show who changed a scenario card", usage="<QID>",
+               description="List the changes of the card, newest first: version, time, user, operation.\n"
+                           "Needs a login.")
 
     # benchmark
     bench_p = _command(

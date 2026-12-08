@@ -11,7 +11,8 @@ With it you can:
 - **compare models**: design benchmarks, score finished runs and read the leaderboards;
 - **work with pathogen cards**: read the published estimates of a pathogen, and add, correct,
   review and publish them;
-- **read scenario cards**: the start of a simulation, with values pinned to a pathogen card.
+- **work with scenario cards**: write, change and publish the start of a simulation, with values
+  pinned to a pathogen card.
 
 Reading needs no account. Starting runs and changing benchmarks or pathogen cards needs a
 login.

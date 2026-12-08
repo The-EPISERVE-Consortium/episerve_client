@@ -104,6 +104,14 @@ The rules the server applies are described in [Pathogen cards](pathogen-cards.md
 scenarios = client.list_scenario_cards("all")       # published | draft | all
 scenario = client.get_scenario_card("Q2455992909918")   # with valid, issues, pathogen_card_checked
 pin = client.pin_pathogen_card("Q8256210769484")["pin"]  # {"qid", "commit", "sha256"}, from the DOIP server
+
+# changes need a token with the right 'scenario-cards'
+client.create_scenario_card("Scenario card: ...", card, dry_run=True)
+stored = client.get_scenario_card_document("Q2455992909918")  # card, fdo and version, for editing
+client.replace_scenario_card("Q2455992909918", edited, stored["version"])
+client.update_scenario_card("Q2455992909918", {"description": "..."})
+client.publish_scenario_card("Q2455992909918")
+client.withdraw_scenario_card("Q2455992909918", "wrong population")
 ```
 
 See [Scenario cards](scenario-cards.md).

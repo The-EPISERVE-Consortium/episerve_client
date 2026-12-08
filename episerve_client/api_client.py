@@ -116,6 +116,34 @@ class EpiserveApiClient:
         pathogen card it pins; ``version`` is a lakeFS commit."""
         return self._get(f"/scenario-cards/{qid}", params={"version": version} if version else None)
 
+    def create_scenario_card(self, display_name: str, card: dict, description: str = "",
+                             license: str = "cc-zero", dry_run: bool = False) -> dict:
+        """Create a scenario card as a draft; its QID comes from ``scenario-card-<scenario.id>``."""
+        body = {"display_name": display_name, "description": description, "license": license, "card": card}
+        return self._send("POST", "/scenario-cards", body, _write_params(dry_run))
+
+    def get_scenario_card_document(self, qid: str, version: str | None = None) -> dict:
+        """The scenario card and its metadata record as stored, by default at the newest version (for editing)."""
+        return self._get(f"/scenario-cards/{qid}/document", params={"version": version} if version else None)
+
+    def replace_scenario_card(self, qid: str, card: dict, base: str, dry_run: bool = False) -> dict:
+        """Upload a whole edited scenario card; ``base`` is the version it was read at."""
+        return self._send("PUT", f"/scenario-cards/{qid}/document", card, _write_params(dry_run, base))
+
+    def update_scenario_card(self, qid: str, fields: dict, base: str | None = None, dry_run: bool = False) -> dict:
+        """Change display_name, description or license of the catalog entry."""
+        return self._send("PATCH", f"/scenario-cards/{qid}", fields, _write_params(dry_run, base))
+
+    def publish_scenario_card(self, qid: str, dry_run: bool = False) -> dict:
+        return self._send("POST", f"/scenario-cards/{qid}/publish", None, _write_params(dry_run))
+
+    def withdraw_scenario_card(self, qid: str, reason: str, dry_run: bool = False) -> dict:
+        return self._send("POST", f"/scenario-cards/{qid}/withdraw", {"reason": reason}, _write_params(dry_run))
+
+    def get_scenario_card_history(self, qid: str) -> list[dict]:
+        """Who changed the scenario card, when and in which version (needs a token)."""
+        return self._get(f"/scenario-cards/{qid}/history")
+
     def get_pathogen_evidence(self, qid: str, parameter: str | None = None, subtype: str | None = None,
                               include_excluded: bool = False, version: str | None = None,
                               age: float | None = None, sex: str | None = None,
