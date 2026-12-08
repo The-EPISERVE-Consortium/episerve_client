@@ -1,6 +1,26 @@
+import re
 from datetime import date
 
 import httpx
+
+
+_SPEC_URL = re.compile(r"/schemas/([a-z0-9-]+)/v[0-9]+\.json$")
+
+
+def spec_of(document) -> str:
+    """The spec a document follows: the one its ``conformsTo`` names (a URL, an object with the URL as
+    ``@id``, or a list of them), else ``fdo`` for a metadata record (``@type: DigitalObject``), else
+    ``model-card``."""
+    if isinstance(document, dict):
+        conforms = document.get("conformsTo")
+        for value in conforms if isinstance(conforms, list) else [conforms]:
+            url = value.get("@id") if isinstance(value, dict) else value
+            match = _SPEC_URL.search(url.strip()) if isinstance(url, str) else None
+            if match:
+                return match.group(1)
+        if document.get("@type") == "DigitalObject":
+            return "fdo"
+    return "model-card"
 
 
 class EpiserveApiClient:
@@ -61,14 +81,16 @@ class EpiserveApiClient:
         """The JSON Schema of one spec version."""
         return self._get(f"/schemas/{spec}/v{version}.json")
 
-    def validate(self, document: dict, spec: str = "model-card", version: str | int | None = None) -> dict:
+    def validate(self, document: dict, spec: str | None = None, version: str | int | None = None) -> dict:
         """Validate a document (e.g. a model's fdo.json) against a spec.
 
+        Without ``spec``, the spec is the one the document names in ``conformsTo``, else ``fdo`` for a
+        metadata record (``@type: DigitalObject``), else ``model-card`` (see :func:`spec_of`).
         Returns ``valid``, ``spec``, ``version``, ``schema`` and ``issues`` (severity, path, message);
         an invalid document is a normal answer, not an exception.
         """
         params = {"version": str(version)} if version is not None else None
-        r = self._http.post(f"/validate/{spec}", json=document, params=params)
+        r = self._http.post(f"/validate/{spec or spec_of(document)}", json=document, params=params)
         r.raise_for_status()
         return r.json()
 

@@ -58,7 +58,9 @@ class EpiserveClient:
     def get_schema(self, spec: str, version: str | int) -> dict:
         return self.api.get_schema(spec, version)
 
-    def validate(self, document: dict, spec: str = "model-card", version: str | int | None = None) -> dict:
+    def validate(self, document: dict, spec: str | None = None, version: str | int | None = None) -> dict:
+        """Validate a document against a spec; without ``spec``, the one it names in ``conformsTo``,
+        else ``fdo`` for a metadata record, else ``model-card``."""
         return self.api.validate(document, spec, version)
 
     def get_token(self, username: str, password: str) -> dict:

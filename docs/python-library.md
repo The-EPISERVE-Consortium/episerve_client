@@ -54,7 +54,7 @@ result = client.trigger_model_run({
 run = client.get_run(result["run_id"])
 
 import json
-client.validate(json.load(open("fdo.json")))      # spec model-card by default
+client.validate(json.load(open("fdo.json")))      # the spec its conformsTo names (here model-card)
 client.list_schemas()                             # specs, versions, schema addresses
 ```
 

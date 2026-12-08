@@ -427,7 +427,7 @@ class TestSpecsAndConfigCheck:
             cli.main()
             raise SystemExit(0)
         assert exc.value.code == code
-        assert calls == [({"name": "m"}, "model-card", "1")]
+        assert calls == [({"name": "m"}, None, "1")]      # no --spec: the library takes it from the document
 
 
 class TestPathogenCards:
@@ -677,3 +677,54 @@ class TestPathogenCardWrites:
         assert json.loads(out.read_text(encoding="utf-8"))["records"][0]["notes"] == "ä"
         answer = json.loads(capsys.readouterr().out)
         assert answer["version"] == "v1" and "--base v1" in answer["next"]
+
+
+# ── component ids and spec detection ──────────────────────────────────────────
+
+@pytest.mark.parametrize("at_id, expected", [
+    ("components/output/predictions.tsv", "output/predictions.tsv"),   # a model run: path below the object
+    ("components/model-card.json", "model-card.json"),                 # a model's card
+    ("#input.parquet", "input.parquet"),                               # a benchmark or raw dataset file
+    ("input.parquet", "input.parquet"),
+])
+def test_component_ids_are_what_doip_addresses(at_id, expected):
+    from episerve_client.doip_client import doip_id
+    assert doip_id(at_id) == expected
+
+
+def test_list_components_gives_downloadable_ids_and_download_quotes_them():
+    record = {"kernel": {"fdo:hasComponent": [
+        {"@id": "#benchmark-definition.json", "mediaType": "application/json"},
+        {"@id": "components/output/a b.tsv", "mediaType": "text/tab-separated-values"}]}}
+    client = EpiserveDoipClient("https://doip.example/")
+    with patch("episerve_client.doip_client.httpx.get") as get:
+        get.return_value.json.return_value = record
+        ids = [c["id"] for c in client.list_components("Q1")]
+    assert ids == ["benchmark-definition.json", "output/a b.tsv"]
+    with patch("episerve_client.doip_client.httpx.stream") as stream:
+        stream.return_value.__enter__.return_value.iter_bytes.return_value = [b"x"]
+        for component in ("#benchmark-definition.json", "output/a b.tsv"):
+            list(client.download("Q1", component))
+    urls = [c.args[1] for c in stream.call_args_list]
+    assert urls == ["https://doip.example/doip/retrieve/Q1/benchmark-definition.json",
+                    "https://doip.example/doip/retrieve/Q1/output/a%20b.tsv"]
+
+
+@pytest.mark.parametrize("document, spec", [
+    ({"conformsTo": "https://api.episerve.zib.de/schemas/model-card/v1.json"}, "model-card"),
+    ({"@type": "DigitalObject", "conformsTo": "https://api.episerve.zib.de/schemas/fdo/v1.json"}, "fdo"),
+    ({"conformsTo": [{"@id": "https://api.episerve.zib.de/schemas/benchmark-definition/v1.json"}]},
+     "benchmark-definition"),
+    ({"@type": "DigitalObject"}, "fdo"),                     # a record without conformsTo
+    ({"@type": "SoftwareApplication", "name": "m"}, "model-card"),
+    ([], "model-card"),
+])
+def test_validate_uses_the_spec_the_document_names(document, spec):
+    from episerve_client.api_client import spec_of
+    assert spec_of(document) == spec
+    api = EpiserveApiClient("https://api.example")
+    with patch.object(api._http, "post") as post:
+        post.return_value.json.return_value = {"valid": True}
+        api.validate(document)
+        api.validate(document, spec="pathogen-card")
+    assert [c.args[0] for c in post.call_args_list] == [f"/validate/{spec}", "/validate/pathogen-card"]
