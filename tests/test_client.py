@@ -559,6 +559,8 @@ class TestPathogenCardWrites:
             "DELETE", "/pathogen-cards/Q1/subtypes/h3n2")
         assert self.send("add_pathogen_card_records", "Q1", [{"a": 1}], dry_run=True) == (
             "POST", "/pathogen-cards/Q1/records", [{"a": 1}], {"dry_run": "true"})
+        assert self.send("add_pathogen_card_records", "Q1", {"a": 1}, from_publication="10.1/x") == (
+            "POST", "/pathogen-cards/Q1/records", {"a": 1}, {"from_publication": "10.1/x"})
         assert self.send("update_pathogen_card_record", "Q1", "ev-0001", {"notes": "x"})[:3] == (
             "PATCH", "/pathogen-cards/Q1/records/ev-0001", {"notes": "x"})
         assert self.send("exclude_pathogen_card_record", "Q1", "ev-0001", "dup")[1:3] == (
@@ -604,6 +606,8 @@ class TestPathogenCardWrites:
          ("rename_pathogen_card_subtype", ("Q1", "h3n2", "H3"), {"dry_run": False})),
         (["remove-subtype", "Q1", "h3n2"], ("remove_pathogen_card_subtype", ("Q1", "h3n2"), {"dry_run": False})),
         (["add-record", "Q1", "[{\"a\": 1}]"], ("add_pathogen_card_records", ("Q1", [{"a": 1}]), {"dry_run": False})),
+        (["add-record", "Q1", "{\"a\": 1}", "--from-publication", "10.1/x"],
+         ("add_pathogen_card_records", ("Q1", {"a": 1}), {"dry_run": False, "from_publication": "10.1/x"})),
         (["update-record", "Q1", "ev-0001", "{\"notes\": null}", "--base", "abc"],
          ("update_pathogen_card_record", ("Q1", "ev-0001", {"notes": None}), {"base": "abc", "dry_run": False})),
         (["exclude", "Q1", "ev-0001", "--reason", "dup"],

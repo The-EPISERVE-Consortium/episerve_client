@@ -102,6 +102,7 @@ records the change touched; `other_warnings` counts the warnings of the other re
 Q=Q8256210769484
 episerve pathogen-card add-record $Q records.json --dry-run       # one record or a list
 episerve pathogen-card add-record $Q records.json
+episerve pathogen-card add-record $Q records.json --from-publication 10.1503/cmaj.091807   # source from the catalog
 episerve pathogen-card update-record $Q ev-0042 '{"notes": "Table 2, row 3."}'
 episerve pathogen-card exclude $Q ev-0042 --reason "pooled over A and B"
 episerve pathogen-card supersede $Q ev-0012 --by ev-0140          # ev-0140 reports the same data
@@ -110,6 +111,11 @@ episerve pathogen-card include $Q ev-0042                         # use it again
 
 - In `add-record`, leave out `id` and `review`; the server sets them. Declare a new subtype
   first with `add-subtype`.
+- With `--from-publication <QID or DOI>` the `source` of every record (doi, year, title) is taken from a
+  publication in the catalog and replaces any source in the file. Import the paper first
+  (`episerve publication import-doi <DOI>`); the command refuses a paper that is not there. The card then
+  cites the paper: it shows in the card's "Publications" tab and the paper lists the card under "Cited by"
+  (updated by the hourly citations sync). For a source that is not a paper, give `source` by hand.
 - `update-record` takes a JSON merge patch: the fields given replace the record's, objects are
   merged, and `null` removes a field.
 - Records are never deleted, because model runs refer to them by id. `exclude` keeps a record

@@ -277,7 +277,8 @@ def cmd_pathogen_card(args):
     elif command == "remove-subtype":
         result = client.remove_pathogen_card_subtype(args.qid, args.subtype_id, dry_run=dry)
     elif command == "add-record":
-        result = client.add_pathogen_card_records(args.qid, _load_json(args.records), dry_run=dry)
+        kwargs = {"from_publication": args.from_publication} if args.from_publication else {}
+        result = client.add_pathogen_card_records(args.qid, _load_json(args.records), dry_run=dry, **kwargs)
     elif command == "update-record":
         result = client.update_pathogen_card_record(args.qid, args.record_id, _load_json(args.patch),
                                                     base=args.base, dry_run=dry)
@@ -836,10 +837,16 @@ def _build_parser() -> argparse.ArgumentParser:
     add_p = card_command(
         "add-record", "Add records", write=True, usage="<QID> <records>",
         description="Add one record (a JSON object) or several (a list). The server gives them the next free\n"
-                    "ids and sets them to unchecked; ids and review in the input are ignored.",
-        notes="The subtype of a record must be declared first (add-subtype).",
-        examples="episerve pathogen-card add-record Q8256210769484 record.json --dry-run")
+                    "ids and sets them to unchecked; ids and review in the input are ignored.\n"
+                    "With --from-publication the source of every record (doi, year, title) is taken from a\n"
+                    "publication in the catalog, so it is not typed by hand and the card links to the paper.",
+        notes="The subtype of a record must be declared first (add-subtype). A publication must be in the\n"
+              "catalog before --from-publication can name it: episerve publication import-doi <DOI>.",
+        examples="episerve pathogen-card add-record Q8256210769484 record.json --dry-run\n"
+                 "episerve pathogen-card add-record Q8256210769484 record.json --from-publication 10.1503/cmaj.091807")
     add_p.add_argument("records", metavar="<records>", help="path to a JSON file, or inline JSON")
+    add_p.add_argument("--from-publication", metavar="<QID|DOI>", default=None,
+                       help="take the source of every record from this publication of the catalog")
 
     ur_p = card_command(
         "update-record", "Change fields of one record", write=True, usage="<QID> <id> <patch> [--base COMMIT]",

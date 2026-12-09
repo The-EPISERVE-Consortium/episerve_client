@@ -275,9 +275,17 @@ class EpiserveApiClient:
     def remove_pathogen_card_subtype(self, qid: str, subtype_id: str, dry_run: bool = False) -> dict:
         return self._send("DELETE", f"/pathogen-cards/{qid}/subtypes/{subtype_id}", None, _write_params(dry_run))
 
-    def add_pathogen_card_records(self, qid: str, records: dict | list, dry_run: bool = False) -> dict:
-        """Add one record or a list; the server numbers them and sets them to unchecked."""
-        return self._send("POST", f"/pathogen-cards/{qid}/records", records, _write_params(dry_run))
+    def add_pathogen_card_records(self, qid: str, records: dict | list, dry_run: bool = False,
+                                  from_publication: str | None = None) -> dict:
+        """Add one record or a list; the server numbers them and sets them to unchecked.
+
+        ``from_publication`` (a publication's QID or DOI) makes its doi, year and title the ``source`` of every
+        record; the publication must be in the catalog (see ``import_publication``).
+        """
+        params = _write_params(dry_run)
+        if from_publication:
+            params["from_publication"] = from_publication
+        return self._send("POST", f"/pathogen-cards/{qid}/records", records, params)
 
     def update_pathogen_card_record(self, qid: str, record_id: str, patch: dict, base: str | None = None,
                                     dry_run: bool = False) -> dict:
