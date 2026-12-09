@@ -4,7 +4,8 @@ A benchmark fixes one data series, a test window and a version of the data. Mode
 from it are scored once and ranked on its leaderboard, so models are compared on the same data.
 
 Reading (`list`, `show`, `run-spec`, `leaderboard`) needs no login. Everything else needs a
-[login](getting-started.md#log-in).
+[login](getting-started.md#log-in). Changing a draft and `retire` are for the benchmark's creator or
+an administrator; `add-entry` and `remove-entry` are for administrators only (`HTTP 403` otherwise).
 
 ```mermaid
 flowchart LR
@@ -102,7 +103,7 @@ episerve trigger-model-run spec.json
 
 ## Add the run to the leaderboard
 
-When the run has finished successfully:
+Only administrators can add and remove entries. When the run has finished successfully:
 
 ```bash
 episerve benchmark add-entry 3 Q1788513584728       # scores the run and adds it
