@@ -19,7 +19,7 @@ episerve publication show Q8468264104633               # the record, validated; 
 From a DOI (title, authors, year, venue, type and abstract come from Crossref; PubMed supplies the abstract when Crossref has none, and the whole record when Crossref does not know the DOI):
 
 ```bash
-episerve publication import-doi 10.1016/S0140-6736(20)30183-5 --keyword sars-cov-2 --keyword epidemiological-parameters
+episerve publication import-doi "10.1016/S0140-6736(20)30183-5" --keyword sars-cov-2 --keyword epidemiological-parameters
 ```
 
 From a hand-made file, which holds the `publication` block or a whole record with `keywords`:
