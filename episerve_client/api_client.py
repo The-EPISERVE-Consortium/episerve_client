@@ -166,6 +166,52 @@ class EpiserveApiClient:
         """Who changed the scenario card, when and in which version (needs a token)."""
         return self._get(f"/scenario-cards/{qid}/history")
 
+    # --- publications ---
+
+    def list_publications(self, keyword: list[str] | None = None, year: int | None = None,
+                          q: str | None = None) -> list[dict]:
+        """Publications in the catalog; ``keyword`` ids (see ``list_publication_keywords``) must all match,
+        a broader term also finds the publications tagged with a term below it."""
+        params = {k: v for k, v in (("keyword", keyword), ("year", year), ("q", q)) if v}
+        return self._get("/publications", params=params or None)
+
+    def list_publication_keywords(self) -> list[dict]:
+        """The controlled keyword vocabulary: the only values a publication's keywords may hold."""
+        return self._get("/publications/keywords")
+
+    def get_publication(self, qid: str, version: str | None = None) -> dict:
+        """One publication with its record and validation result; ``version`` is a lakeFS commit."""
+        return self._get(f"/publications/{qid}", params={"version": version} if version else None)
+
+    def create_publication(self, publication: dict, keywords: list[str] | None = None, license: str = "cc-zero",
+                           dry_run: bool = False) -> dict:
+        """Add a publication from a hand-made ``publication`` block (title, authors, year, ...)."""
+        body = {"publication": publication, "keywords": keywords or [], "license": license}
+        return self._send("POST", "/publications", body, _write_params(dry_run))
+
+    def import_publication(self, doi: str, keywords: list[str] | None = None, license: str = "cc-zero",
+                           dry_run: bool = False) -> dict:
+        """Add a publication from its DOI: the metadata comes from Crossref."""
+        body = {"doi": doi, "keywords": keywords or [], "license": license}
+        return self._send("POST", "/publications/import-doi", body, _write_params(dry_run))
+
+    def set_publication_keywords(self, qid: str, keywords: list[str], base: str | None = None,
+                                 dry_run: bool = False) -> dict:
+        """Replace the keywords of a publication (an empty list removes them)."""
+        return self._send("PUT", f"/publications/{qid}/keywords", {"keywords": keywords}, _write_params(dry_run, base))
+
+    def get_publication_document(self, qid: str, version: str | None = None) -> dict:
+        """The record and its metadata record as stored, by default at the newest version (for editing)."""
+        return self._get(f"/publications/{qid}/document", params={"version": version} if version else None)
+
+    def replace_publication(self, qid: str, record: dict, base: str, dry_run: bool = False) -> dict:
+        """Upload a whole edited record; ``base`` is the version it was read at."""
+        return self._send("PUT", f"/publications/{qid}/document", record, _write_params(dry_run, base))
+
+    def get_publication_history(self, qid: str) -> list[dict]:
+        """Who changed the publication, when and in which version (needs a token)."""
+        return self._get(f"/publications/{qid}/history")
+
     def get_pathogen_evidence(self, qid: str, parameter: str | None = None, subtype: str | None = None,
                               include_excluded: bool = False, version: str | None = None,
                               age: float | None = None, sex: str | None = None,

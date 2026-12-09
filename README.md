@@ -1,7 +1,7 @@
 # episerve_client
 
 Command line tool and Python library for the EPISERVE epidemiological surveillance platform:
-find data, run and compare models, and read and maintain pathogen and scenario cards.
+find data, run and compare models, and read and maintain pathogen cards, scenario cards and publications.
 
 **Documentation: <https://the-episerve-consortium.github.io/episerve_client/>**
 

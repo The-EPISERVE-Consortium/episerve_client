@@ -869,3 +869,54 @@ class TestScenarioCardWrites:
         result = subprocess.run([sys.executable, "-m", "client_cli.main", "scenario-card", command, "--help"],
                                 capture_output=True, text=True)
         assert result.returncode == 0 and f"scenario-card {command}" in result.stdout
+
+
+class TestPublications:
+    def setup_method(self):
+        self.client = EpiserveApiClient("https://your-api-server")
+
+    def get(self, method, *args, **kwargs):
+        with patch.object(self.client._http, "get", return_value=_respond([])) as get:
+            getattr(self.client, method)(*args, **kwargs)
+        return get.call_args.args[0], get.call_args.kwargs.get("params")
+
+    def send(self, method, *args, **kwargs):
+        with patch.object(self.client._http, "request", return_value=_respond({})) as request:
+            getattr(self.client, method)(*args, **kwargs)
+        call = request.call_args
+        return call.args[0], call.args[1], call.kwargs.get("json"), call.kwargs.get("params")
+
+    def test_reads(self):
+        assert self.get("list_publications") == ("/publications", None)
+        assert self.get("list_publications", keyword=["a", "b"], year=2024, q="flu") == (
+            "/publications", {"keyword": ["a", "b"], "year": 2024, "q": "flu"})
+        assert self.get("list_publication_keywords") == ("/publications/keywords", None)
+        assert self.get("get_publication", "Q1", version="abc") == ("/publications/Q1", {"version": "abc"})
+        assert self.get("get_publication_document", "Q1") == ("/publications/Q1/document", None)
+        assert self.get("get_publication_history", "Q1") == ("/publications/Q1/history", None)
+
+    def test_writes(self):
+        assert self.send("create_publication", {"title": "T"}, ["influenza"], dry_run=True) == (
+            "POST", "/publications", {"publication": {"title": "T"}, "keywords": ["influenza"], "license": "cc-zero"},
+            {"dry_run": "true"})
+        assert self.send("import_publication", "10.1/x") == (
+            "POST", "/publications/import-doi", {"doi": "10.1/x", "keywords": [], "license": "cc-zero"}, None)
+        assert self.send("set_publication_keywords", "Q1", ["a"], base="b" * 64) == (
+            "PUT", "/publications/Q1/keywords", {"keywords": ["a"]}, {"base": "b" * 64})
+        assert self.send("replace_publication", "Q1", {"a": 1}, "b" * 64) == (
+            "PUT", "/publications/Q1/document", {"a": 1}, {"base": "b" * 64})
+
+    def test_facade(self):
+        client = EpiserveClient()
+        with patch.object(client.api, "list_publications", return_value=[]) as listed, \
+                patch.object(client.api, "import_publication", return_value={}) as imported:
+            client.list_publications(keyword=["a"])
+            client.import_publication("10.1/x", ["a"])
+        listed.assert_called_once_with(keyword=["a"])
+        imported.assert_called_once_with("10.1/x", ["a"])
+
+    @pytest.mark.parametrize("command", ["list", "keywords", "show", "export", "add", "import-doi", "set-keywords", "put", "history"])
+    def test_cli_help(self, command):
+        result = subprocess.run([sys.executable, "-m", "client_cli.main", "publication", command, "--help"],
+                                capture_output=True, text=True)
+        assert result.returncode == 0 and "publication" in result.stdout

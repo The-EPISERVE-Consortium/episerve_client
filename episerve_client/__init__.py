@@ -125,6 +125,36 @@ class EpiserveClient:
     def get_scenario_card_history(self, *args, **kwargs):
         return self.api.get_scenario_card_history(*args, **kwargs)
 
+    # --- publications ---
+
+    def list_publications(self, *args, **kwargs):
+        return self.api.list_publications(*args, **kwargs)
+
+    def list_publication_keywords(self):
+        return self.api.list_publication_keywords()
+
+    def get_publication(self, qid: str, version: str | None = None) -> dict:
+        return self.api.get_publication(qid, version)
+
+    # writing publications: see EpiserveApiClient for the arguments
+    def create_publication(self, *args, **kwargs):
+        return self.api.create_publication(*args, **kwargs)
+
+    def import_publication(self, *args, **kwargs):
+        return self.api.import_publication(*args, **kwargs)
+
+    def set_publication_keywords(self, *args, **kwargs):
+        return self.api.set_publication_keywords(*args, **kwargs)
+
+    def get_publication_document(self, *args, **kwargs):
+        return self.api.get_publication_document(*args, **kwargs)
+
+    def replace_publication(self, *args, **kwargs):
+        return self.api.replace_publication(*args, **kwargs)
+
+    def get_publication_history(self, *args, **kwargs):
+        return self.api.get_publication_history(*args, **kwargs)
+
     # writing pathogen cards: see EpiserveApiClient for the arguments
     def get_pathogen_card_document(self, *args, **kwargs):
         return self.api.get_pathogen_card_document(*args, **kwargs)

@@ -356,6 +356,50 @@ def cmd_scenario_card(args):
     _out(result, args.raw)
 
 
+def cmd_publication(args):
+    if args.publication_command is None:
+        args._publication_parser.print_help(sys.stderr)
+        sys.exit(0)
+    client = _api(args)
+    command = args.publication_command
+    dry = getattr(args, "dry_run", False)
+    if command == "list":
+        result = client.list_publications(keyword=args.keyword, year=args.year, q=args.text)
+    elif command == "keywords":
+        result = client.list_publication_keywords()
+    elif command == "show":
+        result = client.get_publication(args.qid, version=args.commit)
+        _out(result, args.raw)
+        if result.get("issues") and any(i.get("severity") == "error" for i in result["issues"]):
+            sys.exit(1)
+        return
+    elif command == "export":
+        stored = client.get_publication_document(args.qid, version=args.commit)
+        with open(args.output, "w", encoding="utf-8") as f:
+            json.dump(stored["record"], f, indent=2, ensure_ascii=False)
+            f.write("\n")
+        result = {"qid": stored["qid"], "version": stored["version"], "record_version": stored.get("record_version", ""),
+                  "file": args.output,
+                  "next": f"edit the file, then: publication put {stored['qid']} {args.output} --base {stored['version']}"}
+    elif command == "add":
+        record = _load_json(args.file)
+        publication = record.get("publication", record) if isinstance(record, dict) else record
+        keywords = (args.keyword if args.keyword is not None
+                    else record.get("keywords", []) if isinstance(record, dict) else [])
+        result = client.create_publication(publication, keywords, license=args.license, dry_run=dry)
+    elif command == "import-doi":
+        result = client.import_publication(args.doi, args.keyword or [], license=args.license, dry_run=dry)
+    elif command == "set-keywords":
+        result = client.set_publication_keywords(args.qid, args.keywords, base=args.base, dry_run=dry)
+    elif command == "put":
+        result = client.replace_publication(args.qid, _load_json(args.file), args.base, dry_run=dry)
+    else:  # history
+        result = client.get_publication_history(args.qid)
+    if dry and not getattr(args, "show_record", False) and isinstance(result, dict):
+        result = {k: v for k, v in result.items() if k not in ("record", "fdo")}
+    _out(result, args.raw)
+
+
 def cmd_benchmark(args):
     if args.benchmark_command is None:
         args._benchmark_parser.print_help(sys.stderr)
@@ -975,6 +1019,90 @@ def _build_parser() -> argparse.ArgumentParser:
                description="List the changes of the card, newest first: version, time, user, operation.\n"
                            "Needs a login.")
 
+    # publication
+    pub_p = _command(
+        sub, "publication", "Read, add and tag publications", usage="publication <subcommand> ...",
+        description="A publication is bibliographic metadata of a paper (title, authors, year, venue, DOI,\n"
+                    "abstract) with keywords from a controlled vocabulary. There is no PDF and no status.\n\n"
+                    "reading (no login):  list, keywords, show, export\n"
+                    "changing (login, right 'publications'):  add, import-doi, set-keywords, put, history\n\n"
+                    "The server validates every change against the spec publication; an unknown keyword is\n"
+                    "refused with the close matches. Every change takes --dry-run.",
+        notes="List the allowed keywords with 'episerve publication keywords'.",
+        examples="episerve publication import-doi 10.1016/S0140-6736(20)30183-5 --keyword sars-cov-2\n"
+                 "episerve publication add paper.json --dry-run\n"
+                 "episerve publication list --keyword forecasting --year 2024")
+    pub_sub = _subcommands(pub_p, "publication_command")
+    pub_p.set_defaults(_publication_parser=pub_p)
+
+    def pub_command(name, help_, *, usage, description, examples="", qid=False, write=False):
+        p = _command(pub_sub, name, help_, usage=f"publication {name} {usage}", description=description,
+                     examples=examples)
+        if qid:
+            p.add_argument("qid", metavar="<QID>", help="publication id, as printed by 'publication list'")
+        if write:
+            p.add_argument("--dry-run", action="store_true", help="apply and validate the change, but write nothing")
+            p.add_argument("--show-record", action="store_true",
+                           help="with --dry-run: also print the record and its metadata record as they would be")
+        return p
+
+    pub_ls = pub_command("list", "List publications", usage="[--keyword ID]... [--year YEAR] [--text TEXT]",
+                         description="List the publications in the catalog. --keyword can be repeated: all must match;\n"
+                                     "a broader term also finds the publications tagged with a term below it.",
+                         examples="episerve publication list --keyword influenza --keyword forecasting")
+    pub_ls.add_argument("--keyword", action="append", metavar="<id>", help="only publications with this keyword")
+    pub_ls.add_argument("--year", type=int, metavar="<year>", help="only publications of this year")
+    pub_ls.add_argument("--text", metavar="<text>", help="only publications whose title or authors contain this")
+    pub_command("keywords", "List the keyword vocabulary", usage="",
+                description="Print the controlled keywords: id, English and German label, synonyms, broader term.")
+    pub_show = pub_command("show", "Show a publication with its validation result", qid=True,
+                           usage="<QID> [--commit COMMIT]",
+                           description="Print a publication: catalog fields, the record and the validation issues.\n"
+                                       "Exits with 1 when the record is not valid.")
+    pub_show.add_argument("--commit", metavar="<commit>",
+                          help="read the publication at this lakeFS commit (default: the one the catalog links to)")
+    pub_exp = pub_command("export", "Save a publication to a file for editing", qid=True,
+                          usage="<QID> -o FILE [--commit COMMIT]",
+                          description="Write the record, as stored now (the catalog may lag behind), to a file and print\n"
+                                      "the version it was read at. Edit it, then upload it with 'put ... --base <version>'.")
+    pub_exp.add_argument("-o", "--output", required=True, metavar="<file>", help="where to write the record")
+    pub_exp.add_argument("--commit", metavar="<commit>", help="read the record at this lakeFS commit (default: the newest)")
+    pub_add = pub_command(
+        "add", "Add a publication from a file", write=True, usage="<file> [--keyword ID]... [--license ID]",
+        description="<file> is a JSON file or inline JSON: either the publication block (title, authors, year, ...) or\n"
+                    "a whole record with 'publication' and 'keywords'. The QID comes from publication.id; with a DOI the\n"
+                    "id is derived from it, so a DOI can be added once. Without an id the server derives one.",
+        examples="episerve publication add paper.json --keyword influenza --dry-run")
+    pub_add.add_argument("file", metavar="<file>", help="path to a JSON file, or inline JSON")
+    pub_add.add_argument("--keyword", action="append", metavar="<id>",
+                         help="a keyword id; repeat it (default: the keywords in the file)")
+    pub_add.add_argument("--license", default="cc-zero", metavar="<id>", help="a catalog licence id (default: cc-zero)")
+    pub_imp = pub_command(
+        "import-doi", "Add a publication from its DOI", write=True, usage="<doi> [--keyword ID]... [--license ID]",
+        description="Look the DOI up at Crossref and add the publication: title, authors, year, venue, type and\n"
+                    "abstract come from there. <doi> may be a https://doi.org/ link. Add keywords now, or later\n"
+                    "with 'set-keywords'.",
+        examples="episerve publication import-doi 10.1016/S0140-6736(20)30183-5 --keyword sars-cov-2")
+    pub_imp.add_argument("doi", metavar="<doi>", help="10.xxxx/yyyy, or a doi.org link")
+    pub_imp.add_argument("--keyword", action="append", metavar="<id>", help="a keyword id; repeat it")
+    pub_imp.add_argument("--license", default="cc-zero", metavar="<id>", help="a catalog licence id (default: cc-zero)")
+    pub_kw = pub_command("set-keywords", "Replace the keywords of a publication", qid=True, write=True,
+                         usage="<QID> [<keyword>...] [--base COMMIT]",
+                         description="Replace the keywords by the ids given; none removes them all.",
+                         examples="episerve publication set-keywords Q8468264104633 influenza forecasting")
+    pub_kw.add_argument("keywords", nargs="*", metavar="<keyword>", help="keyword ids (see 'publication keywords')")
+    pub_kw.add_argument("--base", metavar="<commit>", help="refuse the change if the publication changed since this version")
+    pub_put = pub_command("put", "Replace a publication by an edited copy", qid=True, write=True,
+                          usage="<QID> <file> --base COMMIT",
+                          description="Upload the whole edited record. publication.id cannot change; the version is\n"
+                                      "set by the server.",
+                          examples="episerve publication put Q8468264104633 paper.json --base <version> --dry-run")
+    pub_put.add_argument("file", metavar="<file>", help="path to a JSON file, or inline JSON")
+    pub_put.add_argument("--base", required=True, metavar="<commit>",
+                         help="the version you exported: refuse the change if the publication changed since then")
+    pub_command("history", "Show who changed a publication", qid=True, usage="<QID>",
+                description="List the changes, newest first: version, time, user, operation. Needs a login.")
+
     # benchmark
     bench_p = _command(
         sub, "benchmark", "Design benchmarks, read leaderboards, add runs", usage="benchmark <subcommand> ...",
@@ -1107,6 +1235,7 @@ def main():
         "validate":           cmd_validate,
         "pathogen-card":      cmd_pathogen_card,
         "scenario-card":      cmd_scenario_card,
+        "publication":        cmd_publication,
         "benchmark":          cmd_benchmark,
     }
 
