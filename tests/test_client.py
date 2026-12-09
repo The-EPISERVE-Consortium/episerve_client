@@ -907,6 +907,9 @@ class TestPublications:
             "POST", "/publications/import-doi", {"doi": "10.1/x", "keywords": [], "license": "cc-zero"}, None)
         assert self.send("set_publication_keywords", "Q1", ["a"], base="b" * 64) == (
             "PUT", "/publications/Q1/keywords", {"keywords": ["a"]}, {"base": "b" * 64})
+        assert self.send("delete_publication", "Q1") == ("DELETE", "/publications/Q1", None, None)
+        assert self.send("delete_publication", "Q1", force=True, dry_run=True) == (
+            "DELETE", "/publications/Q1", None, {"dry_run": "true", "force": "true"})
         assert self.send("replace_publication", "Q1", {"a": 1}, "b" * 64) == (
             "PUT", "/publications/Q1/document", {"a": 1}, {"base": "b" * 64})
 
@@ -919,7 +922,7 @@ class TestPublications:
         listed.assert_called_once_with(keyword=["a"])
         imported.assert_called_once_with("10.1/x", ["a"])
 
-    @pytest.mark.parametrize("command", ["list", "keywords", "show", "export", "add", "import-doi", "set-keywords", "put", "history"])
+    @pytest.mark.parametrize("command", ["list", "keywords", "show", "export", "add", "import-doi", "set-keywords", "put", "delete", "history"])
     def test_cli_help(self, command):
         result = subprocess.run([sys.executable, "-m", "client_cli.main", "publication", command, "--help"],
                                 capture_output=True, text=True)

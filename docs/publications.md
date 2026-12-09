@@ -63,3 +63,16 @@ client = EpiserveClient()
 client.list_publications(keyword=["forecasting"])
 client.import_publication("10.1016/S0140-6736(20)30183-5", ["sars-cov-2"])
 ```
+
+## Removing a publication
+
+```bash
+episerve publication delete Q8468264104633 --dry-run
+episerve publication delete Q8468264104633
+```
+
+The server deletes the publication from lakeFS in one commit (earlier versions stay in the history), and
+the next sync removes its catalog entry. It is refused while catalog entries cite the publication: a
+pathogen card cites the papers of its records, and the answer names the entries. Remove those citations
+first, or give `--force`; a card that still cites the paper then shows it as "not in the catalog yet".
+Adding the DOI again creates the same QID again. Deleting needs a login and the right `publications`.

@@ -200,6 +200,14 @@ class EpiserveApiClient:
         """Replace the keywords of a publication (an empty list removes them)."""
         return self._send("PUT", f"/publications/{qid}/keywords", {"keywords": keywords}, _write_params(dry_run, base))
 
+    def delete_publication(self, qid: str, force: bool = False, dry_run: bool = False) -> dict:
+        """Remove a publication; the catalog entry follows with the next sync. Refused (409) while catalog
+        entries cite it, unless ``force``. Earlier versions stay in the lakeFS history."""
+        params = _write_params(dry_run)
+        if force:
+            params["force"] = "true"
+        return self._send("DELETE", f"/publications/{qid}", None, params)
+
     def get_publication_document(self, qid: str, version: str | None = None) -> dict:
         """The record and its metadata record as stored, by default at the newest version (for editing)."""
         return self._get(f"/publications/{qid}/document", params={"version": version} if version else None)

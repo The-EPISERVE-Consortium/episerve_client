@@ -152,6 +152,9 @@ class EpiserveClient:
     def replace_publication(self, *args, **kwargs):
         return self.api.replace_publication(*args, **kwargs)
 
+    def delete_publication(self, *args, **kwargs):
+        return self.api.delete_publication(*args, **kwargs)
+
     def get_publication_history(self, *args, **kwargs):
         return self.api.get_publication_history(*args, **kwargs)
 

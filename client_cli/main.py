@@ -394,6 +394,8 @@ def cmd_publication(args):
         result = client.set_publication_keywords(args.qid, args.keywords, base=args.base, dry_run=dry)
     elif command == "put":
         result = client.replace_publication(args.qid, _load_json(args.file), args.base, dry_run=dry)
+    elif command == "delete":
+        result = client.delete_publication(args.qid, force=args.force, dry_run=dry)
     else:  # history
         result = client.get_publication_history(args.qid)
     if dry and not getattr(args, "show_record", False) and isinstance(result, dict):
@@ -1032,7 +1034,7 @@ def _build_parser() -> argparse.ArgumentParser:
         description="A publication is bibliographic metadata of a paper (title, authors, year, venue, DOI,\n"
                     "abstract) with keywords from a controlled vocabulary. There is no PDF and no status.\n\n"
                     "reading (no login):  list, keywords, show, export\n"
-                    "changing (login, right 'publications'):  add, import-doi, set-keywords, put, history\n\n"
+                    "changing (login, right 'publications'):  add, import-doi, set-keywords, put, delete, history\n\n"
                     "The server validates every change against the spec publication; an unknown keyword is\n"
                     "refused with the close matches. Every change takes --dry-run.",
         notes="List the allowed keywords with 'episerve publication keywords'.",
@@ -1107,6 +1109,14 @@ def _build_parser() -> argparse.ArgumentParser:
     pub_put.add_argument("file", metavar="<file>", help="path to a JSON file, or inline JSON")
     pub_put.add_argument("--base", required=True, metavar="<commit>",
                          help="the version you exported: refuse the change if the publication changed since then")
+    pub_del = pub_command("delete", "Remove a publication", qid=True, write=True, usage="<QID> [--force]",
+                          description="Delete the publication from lakeFS (its history stays) and, with the next sync,\n"
+                                      "from the catalog. Refused while catalog entries cite it (a pathogen card cites the\n"
+                                      "papers of its records): the answer names them. Remove those citations first, or\n"
+                                      "use --force. Run it with --dry-run first.",
+                          examples="episerve publication delete Q8468264104633 --dry-run\n"
+                                   "episerve publication delete Q8468264104633")
+    pub_del.add_argument("--force", action="store_true", help="delete it although catalog entries cite it")
     pub_command("history", "Show who changed a publication", qid=True, usage="<QID>",
                 description="List the changes, newest first: version, time, user, operation. Needs a login.")
 
