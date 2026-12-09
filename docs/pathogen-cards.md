@@ -115,7 +115,7 @@ episerve pathogen-card include $Q ev-0042                         # use it again
   publication in the catalog and replaces any source in the file. Import the paper first
   (`episerve publication import-doi <DOI>`); the command refuses a paper that is not there. The card then
   cites the paper: it shows in the card's "Publications" tab and the paper lists the card under "Cited by"
-  (updated by the hourly citations sync). For a source that is not a paper, give `source` by hand.
+  (updated a few minutes after the change by the citations sync). For a source that is not a paper, give `source` by hand.
 - `update-record` takes a JSON merge patch: the fields given replace the record's, objects are
   merged, and `null` removes a field.
 - Records are never deleted, because model runs refer to them by id. `exclude` keeps a record
