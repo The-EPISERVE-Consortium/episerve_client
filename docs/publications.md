@@ -16,7 +16,7 @@ episerve publication show Q8468264104633               # the record, validated; 
 
 ## Adding a publication
 
-From a DOI (title, authors, year, venue, type and abstract come from Crossref):
+From a DOI (title, authors, year, venue and type come from Crossref; the abstract too, or from PubMed when Crossref has none):
 
 ```bash
 episerve publication import-doi 10.1016/S0140-6736(20)30183-5 --keyword sars-cov-2 --keyword epidemiological-parameters
