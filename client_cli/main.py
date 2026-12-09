@@ -40,6 +40,21 @@ def _out(data, raw: bool) -> None:
     print(json.dumps(data) if raw else json.dumps(data, indent=2, ensure_ascii=False))
 
 
+def _verdict(result, dry: bool) -> None:
+    """After the JSON of a check or write, say in words what it means (on stderr, so the JSON stays clean)."""
+    if not isinstance(result, dict) or "valid" not in result:
+        return
+    issues = result.get("issues") or []
+    if result["valid"] and not issues:
+        print("\n  ✓ No errors found." + (" Nothing was written (dry run); run it again without --dry-run to apply."
+                                          if dry else ""), file=sys.stderr)
+        return
+    errors = [i for i in issues if not isinstance(i, dict) or i.get("severity", "error") == "error"]
+    print(f"\n  {'✗' if not result['valid'] else '!'} {len(errors) if not result['valid'] else len(issues)} "
+          f"{'error(s)' if not result['valid'] else 'warning(s)'} found (see \"issues\" above)."
+          + (" Nothing was written." if not result["valid"] or dry else ""), file=sys.stderr)
+
+
 def _api(args) -> EpiserveApiClient:
     url = args.api_url or os.environ.get("EPISERVE_API_URL", "https://my-api-server")
     key = args.api_key or os.environ.get("EPISERVE_API_KEY") or None
@@ -303,6 +318,7 @@ def cmd_pathogen_card(args):
     if dry and not getattr(args, "show_card", False) and isinstance(result, dict):
         result = {k: v for k, v in result.items() if k not in ("card", "fdo")}
     _out(result, args.raw)
+    _verdict(result, dry)
 
 
 def cmd_scenario_card(args):
@@ -355,6 +371,7 @@ def cmd_scenario_card(args):
     if dry and not getattr(args, "show_card", False) and isinstance(result, dict):
         result = {k: v for k, v in result.items() if k not in ("card", "fdo")}
     _out(result, args.raw)
+    _verdict(result, dry)
 
 
 def cmd_publication(args):
@@ -414,6 +431,7 @@ def cmd_publication(args):
     if dry and not getattr(args, "show_record", False) and isinstance(result, dict):
         result = {k: v for k, v in result.items() if k not in ("record", "fdo")}
     _out(result, args.raw)
+    _verdict(result, dry)
 
 
 def cmd_benchmark(args):

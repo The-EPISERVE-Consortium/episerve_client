@@ -650,6 +650,31 @@ class TestPathogenCardWrites:
             cli.main()
         assert stop.value.code == 2 and "--base" in capsys.readouterr().err
 
+    @pytest.mark.parametrize("answer, dry, words", [
+        ({"valid": True, "issues": []}, True, ["No errors found", "Nothing was written"]),
+        ({"valid": True, "issues": []}, False, ["No errors found"]),
+        ({"valid": False, "issues": [{"severity": "error", "path": "x", "message": "m"}]}, True,
+         ["1 error(s) found", "Nothing was written"]),
+        ({"valid": True, "issues": [{"severity": "warning", "path": "x", "message": "m"}]}, False,
+         ["1 warning(s) found"]),
+    ])
+    def test_a_check_says_in_words_what_it_found(self, monkeypatch, capsys, answer, dry, words):
+        from client_cli import main as cli
+
+        class Fake:
+            def import_publication(self, doi, keywords, license=None, dry_run=False):
+                return {"qid": "Q1", **answer}
+
+        monkeypatch.setattr(cli, "_api", lambda args: Fake())
+        monkeypatch.setattr(cli, "_maybe_announce_update", lambda args: None)
+        monkeypatch.setattr(sys, "argv", ["episerve", "--raw", "publication", "import-doi", "10.1/x",
+                                          *(["--dry-run"] if dry else [])])
+        cli.main()
+        captured = capsys.readouterr()
+        assert json.loads(captured.out)["qid"] == "Q1"          # stdout stays the JSON alone
+        assert all(w in captured.err for w in words)
+
+
     def test_dry_run_hides_the_card_unless_asked(self, monkeypatch, capsys):
         from client_cli import main as cli
 
