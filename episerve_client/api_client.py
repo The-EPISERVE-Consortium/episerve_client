@@ -216,6 +216,29 @@ class EpiserveApiClient:
         """Upload a whole edited record; ``base`` is the version it was read at."""
         return self._send("PUT", f"/publications/{qid}/document", record, _write_params(dry_run, base))
 
+    def set_publication_fields(self, qid: str, dry_run: bool = False, **fields) -> dict:
+        """Change single fields of the ``publication`` block (e.g. ``abstract="..."``); ``None`` removes a field.
+
+        Reads the record at the newest version, changes the fields and uploads it with that version as the base,
+        so a change made by someone else in between is refused (409) and nothing is overwritten.
+
+        Raises:
+            ValueError: No field is given, or ``id`` (which never changes) is.
+        """
+        if not fields:
+            raise ValueError("give at least one field to change")
+        if "id" in fields:
+            raise ValueError("publication.id cannot change")
+        stored = self.get_publication_document(qid)
+        record = stored["record"]
+        publication = dict(record.get("publication") or {})
+        for key, value in fields.items():
+            if value is None:
+                publication.pop(key, None)
+            else:
+                publication[key] = value
+        return self.replace_publication(qid, {**record, "publication": publication}, stored["version"], dry_run=dry_run)
+
     def get_publication_history(self, qid: str) -> list[dict]:
         """Who changed the publication, when and in which version (needs a token)."""
         return self._get(f"/publications/{qid}/history")

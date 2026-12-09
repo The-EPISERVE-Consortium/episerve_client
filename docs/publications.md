@@ -46,7 +46,9 @@ Adding needs a login and the right `publications`. Every change takes `--dry-run
 
 ```bash
 episerve publication set-keywords Q8468264104633 influenza forecasting   # replaces the keywords
-episerve publication export Q8468264104633 -o paper.json                 # edit, then:
+episerve publication set Q8468264104633 --abstract-file abstract.txt     # add or change the abstract (0.1.29)
+episerve publication set Q8468264104633 --abstract "Text ..."            # or give it inline; --remove-abstract removes it
+episerve publication export Q8468264104633 -o paper.json                 # any other field: edit, then:
 episerve publication put Q8468264104633 paper.json --base <version>
 episerve publication history Q8468264104633
 ```

@@ -913,6 +913,66 @@ class TestPublications:
         assert self.send("replace_publication", "Q1", {"a": 1}, "b" * 64) == (
             "PUT", "/publications/Q1/document", {"a": 1}, {"base": "b" * 64})
 
+    def test_set_fields_reads_changes_and_uploads_with_the_version_read(self):
+        record = {"conformsTo": "c", "version": "0.1.0", "publication": {"id": "x", "title": "T", "abstract": "old"},
+                  "keywords": ["a"]}
+        with patch.object(self.client, "get_publication_document", return_value={"record": record, "version": "v" * 64}), \
+                patch.object(self.client, "replace_publication", return_value={"qid": "Q1"}) as put:
+            self.client.set_publication_fields("Q1", abstract="new")
+            self.client.set_publication_fields("Q1", dry_run=True, abstract=None)
+        sent = put.call_args_list[0]
+        assert sent.args == ("Q1", {**record, "publication": {"id": "x", "title": "T", "abstract": "new"}}, "v" * 64)
+        assert sent.kwargs == {"dry_run": False}
+        assert "abstract" not in put.call_args_list[1].args[1]["publication"] and put.call_args_list[1].kwargs == {"dry_run": True}
+        assert record["publication"]["abstract"] == "old"                      # the stored copy is not changed in place
+
+    @pytest.mark.parametrize("argv,expected", [
+        (["--abstract", "Text"], {"dry_run": False, "abstract": "Text"}),
+        (["--remove-abstract", "--dry-run"], {"dry_run": True, "abstract": None}),
+    ])
+    def test_cli_set(self, monkeypatch, argv, expected):
+        from client_cli import main as cli
+        calls = []
+
+        class Fake:
+            def set_publication_fields(self, qid, **fields):
+                calls.append((qid, fields))
+                return {"qid": qid}
+
+        monkeypatch.setattr(cli, "_api", lambda args: Fake())
+        monkeypatch.setattr(cli, "_maybe_announce_update", lambda args: None)
+        monkeypatch.setattr(sys, "argv", ["episerve", "publication", "set", "Q1", *argv])
+        cli.main()
+        assert calls == [("Q1", expected)]
+
+    def test_cli_set_reads_the_abstract_from_a_file_and_needs_one_choice(self, monkeypatch, tmp_path, capsys):
+        from client_cli import main as cli
+        calls = []
+
+        class Fake:
+            def set_publication_fields(self, qid, **fields):
+                calls.append(fields)
+                return {}
+
+        monkeypatch.setattr(cli, "_api", lambda args: Fake())
+        monkeypatch.setattr(cli, "_maybe_announce_update", lambda args: None)
+        path = tmp_path / "a.txt"
+        path.write_text("Line one.\nLine two.\n", encoding="utf-8")
+        monkeypatch.setattr(sys, "argv", ["episerve", "publication", "set", "Q1", "--abstract-file", str(path)])
+        cli.main()
+        assert calls == [{"dry_run": False, "abstract": "Line one.\nLine two."}]
+        for argv in (["publication", "set", "Q1"], ["publication", "set", "Q1", "--abstract", "a", "--remove-abstract"]):
+            monkeypatch.setattr(sys, "argv", ["episerve", *argv])
+            with pytest.raises(SystemExit) as stop:
+                cli.main()
+            assert stop.value.code == 2
+
+    def test_set_fields_needs_a_field_and_never_the_id(self):
+        with pytest.raises(ValueError, match="at least one"):
+            self.client.set_publication_fields("Q1")
+        with pytest.raises(ValueError, match="id"):
+            self.client.set_publication_fields("Q1", id="y")
+
     def test_facade(self):
         client = EpiserveClient()
         with patch.object(client.api, "list_publications", return_value=[]) as listed, \
@@ -922,7 +982,7 @@ class TestPublications:
         listed.assert_called_once_with(keyword=["a"])
         imported.assert_called_once_with("10.1/x", ["a"])
 
-    @pytest.mark.parametrize("command", ["list", "keywords", "show", "export", "add", "import-doi", "set-keywords", "put", "delete", "history"])
+    @pytest.mark.parametrize("command", ["list", "keywords", "show", "export", "add", "import-doi", "set-keywords", "set", "put", "delete", "history"])
     def test_cli_help(self, command):
         result = subprocess.run([sys.executable, "-m", "client_cli.main", "publication", command, "--help"],
                                 capture_output=True, text=True)

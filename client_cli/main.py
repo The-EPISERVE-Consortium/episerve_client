@@ -394,6 +394,19 @@ def cmd_publication(args):
         result = client.set_publication_keywords(args.qid, args.keywords, base=args.base, dry_run=dry)
     elif command == "put":
         result = client.replace_publication(args.qid, _load_json(args.file), args.base, dry_run=dry)
+    elif command == "set":
+        fields = {}
+        if args.abstract is not None:
+            fields["abstract"] = args.abstract
+        if args.abstract_file:
+            with open(args.abstract_file, encoding="utf-8") as f:
+                fields["abstract"] = f.read().strip()
+        if args.remove_abstract:
+            fields["abstract"] = None
+        if not fields:
+            print("error: give --abstract, --abstract-file or --remove-abstract", file=sys.stderr)
+            sys.exit(2)
+        result = client.set_publication_fields(args.qid, dry_run=dry, **fields)
     elif command == "delete":
         result = client.delete_publication(args.qid, force=args.force, dry_run=dry)
     else:  # history
@@ -1101,6 +1114,16 @@ def _build_parser() -> argparse.ArgumentParser:
                          examples="episerve publication set-keywords Q8468264104633 influenza forecasting")
     pub_kw.add_argument("keywords", nargs="*", metavar="<keyword>", help="keyword ids (see 'publication keywords')")
     pub_kw.add_argument("--base", metavar="<commit>", help="refuse the change if the publication changed since this version")
+    pub_set = pub_command(
+        "set", "Change the abstract of a publication", qid=True, write=True,
+        usage="<QID> (--abstract TEXT | --abstract-file FILE | --remove-abstract)",
+        description="Read the publication, change its abstract and upload it, in one step (the same as export, edit and\n"
+                    "put). The change is refused if someone else changed the publication in the meantime.",
+        examples="episerve publication set Q9997031519857 --abstract-file abstract.txt --dry-run")
+    pub_set_what = pub_set.add_mutually_exclusive_group(required=True)
+    pub_set_what.add_argument("--abstract", metavar="<text>", help="the abstract, as text")
+    pub_set_what.add_argument("--abstract-file", metavar="<file>", help="read the abstract from a UTF-8 text file")
+    pub_set_what.add_argument("--remove-abstract", action="store_true", help="remove the abstract")
     pub_put = pub_command("put", "Replace a publication by an edited copy", qid=True, write=True,
                           usage="<QID> <file> --base COMMIT",
                           description="Upload the whole edited record. publication.id cannot change; the version is\n"

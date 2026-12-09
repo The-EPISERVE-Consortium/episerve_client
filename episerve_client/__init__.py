@@ -143,6 +143,9 @@ class EpiserveClient:
     def import_publication(self, *args, **kwargs):
         return self.api.import_publication(*args, **kwargs)
 
+    def set_publication_fields(self, *args, **kwargs):
+        return self.api.set_publication_fields(*args, **kwargs)
+
     def set_publication_keywords(self, *args, **kwargs):
         return self.api.set_publication_keywords(*args, **kwargs)
 
