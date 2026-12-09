@@ -334,6 +334,17 @@ def cmd_scenario_card(args):
         result = client.replace_scenario_card(args.qid, _load_json(args.card), args.base, dry_run=dry)
     elif command == "update":
         result = client.update_scenario_card(args.qid, _load_json(args.fields), base=args.base, dry_run=dry)
+    elif command == "pdf":
+        with open(args.file, "rb") as f:
+            data = f.read()
+        result = client.put_scenario_card_pdf(args.qid, data, title=args.title, base=args.base, dry_run=dry)
+    elif command == "pdf-remove":
+        result = client.delete_scenario_card_pdf(args.qid, base=args.base, dry_run=dry)
+    elif command == "pdf-get":
+        data = client.get_scenario_card_pdf(args.qid, version=args.commit)
+        with open(args.output, "wb") as f:
+            f.write(data)
+        result = {"qid": args.qid, "file": args.output, "bytes": len(data)}
     elif command == "publish":
         result = client.publish_scenario_card(args.qid, dry_run=dry)
     elif command == "withdraw":
@@ -866,7 +877,7 @@ def _build_parser() -> argparse.ArgumentParser:
                     "values (records of a pinned pathogen card, or set by hand with a source), the population\n"
                     "and the initial state. A card with status 'draft' is not released.\n\n"
                     "reading (no login):  show, export\n"
-                    "changing (login, right 'scenario-cards'):  create, put, update, publish, withdraw, history\n\n"
+                    "changing (login, right 'scenario-cards'):  create, put, update, pdf, pdf-remove, publish, withdraw, history\n\n"
                     "The server validates every change: the card against the spec scenario-card, and against\n"
                     "the pathogen card it pins (read at the pinned commit, checksum compared). An invalid\n"
                     "result is refused and nothing is written. Every change takes --dry-run.",
@@ -934,6 +945,25 @@ def _build_parser() -> argparse.ArgumentParser:
     sc_up.add_argument("fields", metavar="<fields>", help="path to a JSON file, or inline JSON")
     sc_up.add_argument("--base", metavar="<commit>", help="refuse the change if the card changed since this version")
 
+    sc_pdf = sc_command(
+        "pdf", "Attach a PDF to a scenario card, or replace it", write=True, usage="<QID> <file.pdf> [--title TEXT]",
+        description="Store a PDF with the card: a human readable text about the scenario, written elsewhere.\n"
+                    "At most 20 MiB. The card names it in scenario.document and the metadata record lists it as a\n"
+                    "component. It is informal: not pinned and not compared with the card, so it can drift away\n"
+                    "from it; the author keeps the two in step. A new PDF raises the minor version of the card.",
+        examples="episerve scenario-card pdf Q2455992909918 report.pdf --title 'Scenario report' --dry-run")
+    sc_pdf.add_argument("file", metavar="<file.pdf>", help="the PDF")
+    sc_pdf.add_argument("--title", metavar="<text>", help="what the document is called (default: keep the old title)")
+    sc_pdf.add_argument("--base", metavar="<commit>", help="refuse the change if the card changed since this version")
+    sc_rm = sc_command("pdf-remove", "Remove the PDF of a scenario card", write=True, usage="<QID>",
+                       description="Remove the PDF from the card; older versions of the card keep theirs.",
+                       examples="episerve scenario-card pdf-remove Q2455992909918")
+    sc_rm.add_argument("--base", metavar="<commit>", help="refuse the change if the card changed since this version")
+    sc_get = sc_command("pdf-get", "Download the PDF of a scenario card", usage="<QID> -o FILE [--commit COMMIT]",
+                        description="Save the PDF of the card (at the version the catalog shows, or at --commit).",
+                        examples="episerve scenario-card pdf-get Q2455992909918 -o report.pdf")
+    sc_get.add_argument("-o", "--output", required=True, metavar="<file>", help="where to write the PDF")
+    sc_get.add_argument("--commit", metavar="<commit>", help="read the card at this lakeFS commit")
     sc_command("publish", "Release a scenario card for use", write=True, usage="<QID>",
                description="Set the status to published. The author decides; there is no review.",
                examples="episerve scenario-card publish Q2455992909918")

@@ -140,6 +140,28 @@ class EpiserveApiClient:
     def withdraw_scenario_card(self, qid: str, reason: str, dry_run: bool = False) -> dict:
         return self._send("POST", f"/scenario-cards/{qid}/withdraw", {"reason": reason}, _write_params(dry_run))
 
+    def put_scenario_card_pdf(self, qid: str, pdf: bytes, title: str | None = None, base: str | None = None,
+                              dry_run: bool = False) -> dict:
+        """Attach a PDF to the scenario card (at most 20 MiB), or replace the one there. The PDF is a human
+        readable description written elsewhere; it is informal and the author keeps it in step with the card."""
+        params = _write_params(dry_run, base)
+        if title:
+            params["title"] = title
+        r = self._http.put(f"/scenario-cards/{qid}/pdf", content=pdf, params=params or None,
+                           headers={"Content-Type": "application/pdf"}, timeout=120)
+        r.raise_for_status()
+        return r.json()
+
+    def delete_scenario_card_pdf(self, qid: str, base: str | None = None, dry_run: bool = False) -> dict:
+        """Remove the PDF from the scenario card."""
+        return self._send("DELETE", f"/scenario-cards/{qid}/pdf", None, _write_params(dry_run, base))
+
+    def get_scenario_card_pdf(self, qid: str, version: str | None = None) -> bytes:
+        """The PDF of the scenario card as bytes (an error if the card has none)."""
+        r = self._http.get(f"/scenario-cards/{qid}/pdf", params={"version": version} if version else None, timeout=120)
+        r.raise_for_status()
+        return r.content
+
     def get_scenario_card_history(self, qid: str) -> list[dict]:
         """Who changed the scenario card, when and in which version (needs a token)."""
         return self._get(f"/scenario-cards/{qid}/history")

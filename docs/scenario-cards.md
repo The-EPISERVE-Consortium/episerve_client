@@ -58,6 +58,9 @@ episerve scenario-card export Q2455992909918 -o card.json   # prints the version
 # edit card.json
 episerve scenario-card put Q2455992909918 card.json --base <version> --dry-run
 episerve scenario-card update Q2455992909918 '{"description": "..."}'
+episerve scenario-card pdf Q2455992909918 report.pdf --title 'Scenario report'   # attach or replace, at most 20 MiB
+episerve scenario-card pdf-get Q2455992909918 -o report.pdf
+episerve scenario-card pdf-remove Q2455992909918
 episerve scenario-card publish Q2455992909918
 episerve scenario-card withdraw Q2455992909918 --reason 'wrong population'
 episerve scenario-card history Q2455992909918
@@ -67,6 +70,16 @@ The server keeps these rules: the QID comes from `scenario.id`, which cannot cha
 draft with version 0.1.0; only `publish` and `withdraw` change the status (the author decides, there
 is no review); `put` raises the minor version, `update` the patch version. The catalog shows a
 change within a minute.
+
+### A PDF with the scenario
+
+A card can carry a PDF with a human readable text about the scenario, written elsewhere, for example the report
+the scenario comes from. It is stored in the folder of the card and listed in its metadata record, and the
+card names it in `scenario.document`; the catalog shows it as a resource and on the Scenario tab. A new PDF
+raises the minor version, and every version of the card keeps the PDF it had.
+
+The PDF is informal. It is not pinned and nothing checks it against the card, so it can drift away from it:
+the author is responsible for keeping the two in step. A run uses the card, not the PDF.
 
 In Python:
 

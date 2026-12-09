@@ -758,7 +758,27 @@ class TestScenarioCards:
         shown.assert_called_once_with("Q1", "c")
         pinned.assert_called_once_with("Q2", "d")
 
+    def test_pdf(self):
+        client = self.client
+        with patch.object(client._http, "put", return_value=_respond({"qid": "Q1"})) as put:
+            client.put_scenario_card_pdf("Q1", b"%PDF-1.7", title="Report", base="abc", dry_run=True)
+        assert put.call_args.args[0] == "/scenario-cards/Q1/pdf" and put.call_args.kwargs["content"] == b"%PDF-1.7"
+        assert put.call_args.kwargs["params"] == {"dry_run": "true", "base": "abc", "title": "Report"}
+        assert put.call_args.kwargs["headers"] == {"Content-Type": "application/pdf"}
+        with patch.object(client._http, "request", return_value=_respond({"qid": "Q1"})) as request:
+            client.delete_scenario_card_pdf("Q1")
+        assert request.call_args.args == ("DELETE", "/scenario-cards/Q1/pdf")
+        response = _respond()
+        response.content = b"%PDF-1.7"
+        with patch.object(client._http, "get", return_value=response) as get:
+            assert client.get_scenario_card_pdf("Q1", version="abc") == b"%PDF-1.7"
+        assert get.call_args.args[0] == "/scenario-cards/Q1/pdf" and get.call_args.kwargs["params"] == {"version": "abc"}
+
     def test_cli_help(self):
+        for command in ("pdf", "pdf-remove", "pdf-get"):
+            result = subprocess.run([sys.executable, "-m", "client_cli.main", "scenario-card", command, "--help"],
+                                    capture_output=True, text=True)
+            assert result.returncode == 0 and "Q2455992909918" in result.stdout
         result = subprocess.run([sys.executable, "-m", "client_cli.main", "scenario-card", "show", "--help"],
                                 capture_output=True, text=True)
         assert result.returncode == 0 and "--commit" in result.stdout

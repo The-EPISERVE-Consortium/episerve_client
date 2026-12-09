@@ -110,6 +110,8 @@ client.create_scenario_card("Scenario card: ...", card, dry_run=True)
 stored = client.get_scenario_card_document("Q2455992909918")  # card, fdo and version, for editing
 client.replace_scenario_card("Q2455992909918", edited, stored["version"])
 client.update_scenario_card("Q2455992909918", {"description": "..."})
+client.put_scenario_card_pdf("Q2455992909918", open("report.pdf", "rb").read(), title="Scenario report")
+client.get_scenario_card_pdf("Q2455992909918")   # bytes
 client.publish_scenario_card("Q2455992909918")
 client.withdraw_scenario_card("Q2455992909918", "wrong population")
 ```

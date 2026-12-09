@@ -113,6 +113,15 @@ class EpiserveClient:
     def withdraw_scenario_card(self, *args, **kwargs):
         return self.api.withdraw_scenario_card(*args, **kwargs)
 
+    def put_scenario_card_pdf(self, *args, **kwargs):
+        return self.api.put_scenario_card_pdf(*args, **kwargs)
+
+    def delete_scenario_card_pdf(self, *args, **kwargs):
+        return self.api.delete_scenario_card_pdf(*args, **kwargs)
+
+    def get_scenario_card_pdf(self, *args, **kwargs):
+        return self.api.get_scenario_card_pdf(*args, **kwargs)
+
     def get_scenario_card_history(self, *args, **kwargs):
         return self.api.get_scenario_card_history(*args, **kwargs)
 
