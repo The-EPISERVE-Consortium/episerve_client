@@ -17,14 +17,14 @@ flowchart LR
 ```bash
 episerve benchmark list                                # final benchmarks with their entry counts
 episerve benchmark show 3
-episerve benchmark leaderboard 3                       # ranked by interval_score
-episerve benchmark leaderboard 3 --rank-by mae --all-runs
+episerve benchmark leaderboard 3                       # ranked by mae
+episerve benchmark leaderboard 3 --rank-by interval_score --all-runs
 ```
 
 | `--rank-by` | Meaning | Best |
 |---|---|---|
-| `interval_score` (default) | width of the 80% interval plus a penalty for observations outside it | lowest |
-| `mae` | mean absolute error | lowest |
+| `mae` (default) | mean absolute error | lowest |
+| `interval_score` | width of the 80% interval plus a penalty for observations outside it | lowest |
 | `rmse` | root mean squared error | lowest |
 | `coverage` | share of observations inside the 80% interval | closest to 0.8 |
 

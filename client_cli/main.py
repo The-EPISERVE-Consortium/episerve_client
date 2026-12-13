@@ -1241,15 +1241,15 @@ def _build_parser() -> argparse.ArgumentParser:
         description="Show the stored ranking of a benchmark. Each model appears once with its best entry\n"
                     "unless --all-runs is given.",
         notes="--rank-by:\n"
-              "  mae             mean absolute error (lower is better)\n"
+              "  mae             mean absolute error (lower is better; default)\n"
               "  rmse            root mean squared error (lower is better)\n"
               "  coverage        share of observations inside the 80% interval (closest to 0.8 is best)\n"
-              "  interval_score  width of the 80% interval plus a penalty for misses (lower is better; default)",
+              "  interval_score  width of the 80% interval plus a penalty for misses (lower is better)",
         examples="episerve benchmark leaderboard 3\n"
-                 "episerve benchmark leaderboard 3 --rank-by mae --all-runs",
+                 "episerve benchmark leaderboard 3 --rank-by interval_score --all-runs",
     )
     lb_p.add_argument("--rank-by", choices=["mae", "rmse", "coverage", "interval_score"],
-                      default="interval_score", help="ranking metric (default: interval_score)")
+                      default="mae", help="ranking metric (default: mae)")
     lb_p.add_argument("--all-runs", action="store_true", help="every entry instead of each model's best")
 
     add_p = with_id(

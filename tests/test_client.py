@@ -356,7 +356,7 @@ class TestHelpScreens:
 
         args = _build_parser().parse_args(["benchmark", "leaderboard", "3"])
         assert args.raw is False and args.api_url is None and args.api_key is None
-        assert args.no_update_check is False and args.rank_by == "interval_score"
+        assert args.no_update_check is False and args.rank_by == "mae"
 
     def test_a_flag_given_before_the_command_survives_a_subcommand_default(self):
         from client_cli.main import _build_parser

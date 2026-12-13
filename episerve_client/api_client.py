@@ -422,7 +422,7 @@ class EpiserveApiClient:
         """Input files, SQL and config suggestion for running a model on a final benchmark."""
         return self._get(f"/benchmarks/{benchmark_id}/run-spec")
 
-    def get_leaderboard(self, benchmark_id: int, rank_by: str = "interval_score", all_runs: bool = False) -> dict:
+    def get_leaderboard(self, benchmark_id: int, rank_by: str = "mae", all_runs: bool = False) -> dict:
         """The stored ranking. ``rank_by``: ``mae``, ``rmse``, ``coverage`` or ``interval_score``."""
         return self._get(
             f"/benchmarks/{benchmark_id}/leaderboard", params={"rank_by": rank_by, "all_runs": all_runs}

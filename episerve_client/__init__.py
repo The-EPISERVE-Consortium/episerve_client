@@ -242,7 +242,7 @@ class EpiserveClient:
     def get_benchmark_run_spec(self, benchmark_id: int) -> dict:
         return self.api.get_benchmark_run_spec(benchmark_id)
 
-    def get_leaderboard(self, benchmark_id: int, rank_by: str = "interval_score", all_runs: bool = False) -> dict:
+    def get_leaderboard(self, benchmark_id: int, rank_by: str = "mae", all_runs: bool = False) -> dict:
         return self.api.get_leaderboard(benchmark_id, rank_by, all_runs)
 
     def add_benchmark_entry(self, benchmark_id: int, run_qid: str) -> dict:
