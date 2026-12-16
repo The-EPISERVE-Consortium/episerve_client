@@ -12,13 +12,17 @@ flowchart LR
   create --> check --> finalize --> run-spec --> trigger-model-run --> add-entry --> leaderboard
 ```
 
+A benchmark is named by its QID (`Q1792274309877`, shown on its page in the Data & Model Hub) or by its
+number (`3`, shown by `episerve benchmark list`); both work in every command. A draft has no QID yet, so
+`check`, `update` and `finalize` take the number.
+
 ## Read leaderboards
 
 ```bash
 episerve benchmark list                                # final benchmarks with their entry counts
-episerve benchmark show 3
-episerve benchmark leaderboard 3                       # ranked by mae
-episerve benchmark leaderboard 3 --rank-by interval_score --all-runs
+episerve benchmark show Q1792274309877
+episerve benchmark leaderboard Q1792274309877                       # ranked by mae
+episerve benchmark leaderboard Q1792274309877 --rank-by interval_score --all-runs
 ```
 
 | `--rank-by` | Meaning | Best |
@@ -93,10 +97,10 @@ A benchmark is a fixed forecasting task: everyone gets the same input data and p
 period, so models can be compared fairly. Here you run a model on such a task; at the end you have a
 forecast that can be scored and added to the leaderboard.
 
-**1. Get the benchmark's settings**, here of benchmark 3:
+**1. Get the benchmark's settings**, here of the benchmark `Q1792274309877`:
 
 ```bash
-episerve benchmark run-spec 3 > spec.json
+episerve benchmark run-spec Q1792274309877 > spec.json
 ```
 
 `spec.json` contains the input file at its pinned version, the SQL and, under `config`, the forecast
@@ -127,8 +131,8 @@ finished, an administrator can [add it to the leaderboard](#add-the-run-to-the-l
 Only administrators can add and remove entries. When the run has finished successfully:
 
 ```bash
-episerve benchmark add-entry 3 Q1788513584728       # scores the run and adds it
-episerve benchmark remove-entry 3 12                # entry id from the leaderboard
+episerve benchmark add-entry Q1792274309877 Q1788513584728       # scores the run and adds it
+episerve benchmark remove-entry Q1792274309877 12                # entry id from the leaderboard
 ```
 
 The run must have read its input at the benchmark's pinned version. It can take up to about an
