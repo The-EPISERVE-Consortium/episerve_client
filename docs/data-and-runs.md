@@ -83,6 +83,33 @@ episerve run show <run_id>       # status, times, computation time, input and ou
 When the run has finished, download its results with `item list-components` and
 `item download`.
 
+## Reproduce a run
+
+Every run keeps the request it was started with as `input/config_prefect.json`: the input files with
+the version of the data they were read at, the SQL, the parameters and the `model_digest`, which
+identifies the exact container image. To run the same thing again, download it, turn it into a
+request and start that. This needs [jq](https://jqlang.org/), and a
+[login](getting-started.md#log-in) for the last step.
+
+```bash
+episerve item download Q1797369849529 input/config_prefect.json -o recorded.json
+
+jq '{model_image, model_tag, model_digest, input_data_files, data_transformation_sql,
+     config: (.config_json | fromjson)}' recorded.json > params.json
+
+episerve trigger-model-run params.json
+```
+
+This starts a new run with its own QID; the original stays as it is. To extend a run instead, edit
+`params.json` before the last command, for example a value in `config`.
+
+- `model_digest` takes precedence over `model_tag`. Delete it to run the image the tag points to today.
+- An input address with `?version=...` is read at that version. Remove the `?version=...` to use the
+  current data.
+- A run from before digests were recorded has `model_digest: null` and runs the image its tag points to today.
+- The results are only identical if the model is deterministic: check its model card for random seeds
+  and for data it fetches while it runs.
+
 ## Validate a document
 
 `validate` checks a JSON document against a platform spec from
