@@ -48,8 +48,9 @@ value, with a warning. `derived` holds the rates beta, sigma and gamma once ever
 
 `start` gives the population, the fraction in each state and `effective_susceptible`, the fraction that can be
 infected: those not yet in a state, less the people protected by vaccination or by `population.protection`. A
-compartmental model has no protected state, so `not_used` names what it leaves out: age groups, vaccination and
-protection, severity and hospital stay. From Python: `EpiserveClient().get_scenario_model_parameters(qid, "seir")`.
+compartmental model has no protected state; `vaccination` gives the protection as one vaccinated share (`coverage`
+and `efficacy`) for a model that simulates a vaccine, and `not_used` names what a model leaves out: age groups,
+protection beyond that one share, severity and hospital stay. From Python: `EpiserveClient().get_scenario_model_parameters(qid, "seir")`.
 
 ## Pinning a pathogen card
 
