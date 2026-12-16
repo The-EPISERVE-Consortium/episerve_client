@@ -3,9 +3,9 @@
 A benchmark fixes one data series, a test window and a version of the data. Model runs made
 from it are scored once and ranked on its leaderboard, so models are compared on the same data.
 
-Reading (`list`, `show`, `run-spec`, `leaderboard`) needs no login. Everything else needs a
-[login](getting-started.md#log-in). Changing a draft and `retire` are for the benchmark's creator or
-an administrator; `add-entry` and `remove-entry` are for administrators only (`HTTP 403` otherwise).
+Reading (`list`, `show`, `run-spec`, `leaderboard`) needs no login; `show` needs one for a draft. Everything
+else needs a [login](getting-started.md#log-in). Changing a draft, `delete` and `retire` are for the benchmark's
+creator or an administrator; `publish` is for the draft's creator; `add-entry` and `remove-entry` are for administrators only (`HTTP 403` otherwise).
 
 ```mermaid
 flowchart LR
@@ -13,8 +13,9 @@ flowchart LR
 ```
 
 A benchmark is named by its QID (`Q1792274309877`, shown on its page in the Data & Model Hub) or by its
-number (`3`, shown by `episerve benchmark list`); both work in every command. A draft has no QID yet, so
-`check`, `update` and `finalize` take the number.
+number (`3`, shown by `episerve benchmark list` and `episerve benchmark drafts`); both work in every command.
+A benchmark has its QID from the moment it is created and keeps it when it is finalized. Only a private draft
+has none (`qid` is `null`) and is named by its number.
 
 ## Read leaderboards
 
@@ -41,6 +42,11 @@ Each model appears once, with its best entry; `--all-runs` lists every entry.
 ```bash
 episerve benchmark create benchmark.json
 ```
+
+!!! warning
+    A draft is public at once: it gets a QID and is listed in the catalog, marked `[draft]`. Its history
+    is permanent, also after the draft is [deleted](#4-publish-or-delete-a-draft). The same holds for a
+    copy made with `benchmark copy`.
 
 ```json title="benchmark.json"
 {
@@ -70,7 +76,7 @@ Required: `name`, `dataset_qid`, `target_column`, `date_column`, `test_start`, `
 ```bash
 episerve benchmark check 3                                  # problems, warnings, forecast length, input SQL
 episerve benchmark update 3 '{"test_end": "2026-08-31"}'    # drafts only; null clears an optional field
-episerve benchmark drafts                                   # your drafts
+episerve benchmark drafts                                   # the drafts, with their qid
 ```
 
 `check` reads the current data and stores nothing. Problems block finalizing.
@@ -89,7 +95,22 @@ This pins the data version (the current lakeFS commit) and makes the benchmark u
 
 A final benchmark cannot be changed. To change one, copy it as a new draft:
 `episerve benchmark copy 3`. `episerve benchmark retire 3` removes a benchmark from the lists;
-its leaderboard stays readable.
+its leaderboard stays readable. Retiring a public draft deletes it.
+
+### 4. Publish or delete a draft
+
+```bash
+episerve benchmark publish 3                  # make a private draft public; permanent
+episerve benchmark delete Q1792274309877      # remove a draft from the catalog
+```
+
+`publish` is for a private draft (`qid` is `null`): it gets a QID and is listed in the catalog marked
+`[draft]`. Only its creator can publish it, and this cannot be undone. A private draft cannot be copied
+before it is published.
+
+`delete` removes a draft from the catalog; the history of a public draft stays retrievable. Only the
+draft's creator or an administrator can delete it. A benchmark that was ever finalized is not deleted
+(`HTTP 409`): retire it instead. Neither command asks for confirmation.
 
 ## Run a model on a benchmark
 

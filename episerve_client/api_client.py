@@ -386,7 +386,10 @@ class EpiserveApiClient:
         history_end: str | date | None = None,
         input_filename: str | None = None,
     ) -> dict:
-        """Create a draft benchmark (needs a token). Dates are ``date`` objects or ``YYYY-MM-DD`` strings."""
+        """Create a draft benchmark (needs a token). Dates are ``date`` objects or ``YYYY-MM-DD`` strings.
+
+        The draft has a QID and is public at once; its history is permanent.
+        """
         body = {
             "name": name, "dataset_qid": dataset_qid, "target_column": target_column,
             "date_column": date_column, "test_start": test_start, "test_end": test_end,
@@ -411,11 +414,23 @@ class EpiserveApiClient:
         return self._send("POST", f"/benchmarks/{benchmark_id}/finalize")
 
     def copy_benchmark(self, benchmark_id: int | str) -> dict:
-        """Copy a benchmark as a new draft."""
+        """Copy a benchmark as a new draft; the copy is public at once. A private draft cannot be copied (409)."""
         return self._send("POST", f"/benchmarks/{benchmark_id}/copy")
 
+    def publish_benchmark(self, benchmark_id: int | str) -> dict:
+        """Make a private draft public (needs a token; only its creator). Permanent; the answer has the draft's ``qid``."""
+        return self._send("POST", f"/benchmarks/{benchmark_id}/publish")
+
+    def delete_benchmark(self, benchmark_id: int | str) -> None:
+        """Delete a draft (needs a token; its creator or an admin).
+
+        It leaves the catalog; the history of a public draft stays retrievable. A benchmark that was
+        ever finalized is not deleted (409).
+        """
+        self._send("DELETE", f"/benchmarks/{benchmark_id}")
+
     def retire_benchmark(self, benchmark_id: int | str) -> None:
-        """Hide a benchmark from the lists."""
+        """Hide a benchmark from the lists; a public draft is deleted."""
         self._send("POST", f"/benchmarks/{benchmark_id}/retire")
 
     def get_benchmark_run_spec(self, benchmark_id: int | str) -> dict:

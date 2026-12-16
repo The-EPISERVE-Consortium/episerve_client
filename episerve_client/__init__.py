@@ -236,6 +236,12 @@ class EpiserveClient:
     def copy_benchmark(self, benchmark_id: int | str) -> dict:
         return self.api.copy_benchmark(benchmark_id)
 
+    def publish_benchmark(self, benchmark_id: int | str) -> dict:
+        return self.api.publish_benchmark(benchmark_id)
+
+    def delete_benchmark(self, benchmark_id: int | str) -> None:
+        self.api.delete_benchmark(benchmark_id)
+
     def retire_benchmark(self, benchmark_id: int | str) -> None:
         self.api.retire_benchmark(benchmark_id)
 

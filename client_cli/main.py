@@ -466,6 +466,12 @@ def cmd_benchmark(args):
         result = client.finalize_benchmark(args.id)
     elif command == "copy":
         result = client.copy_benchmark(args.id)
+    elif command == "publish":
+        result = client.publish_benchmark(args.id)
+    elif command == "delete":
+        client.delete_benchmark(args.id)
+        print(f"Benchmark {args.id} deleted.", file=sys.stderr)
+        return
     elif command == "retire":
         client.retire_benchmark(args.id)
         print(f"Benchmark {args.id} retired.", file=sys.stderr)
@@ -1177,7 +1183,7 @@ def _build_parser() -> argparse.ArgumentParser:
         description="A benchmark fixes a series, a test window and a data version; model runs made from it\n"
                     "are scored once and ranked on its leaderboard.\n\n"
                     "typical flow:\n"
-                    "  create -> check -> finalize          design (needs a login)\n"
+                    "  create -> check -> finalize          design (needs a login; a draft is public at once)\n"
                     "  run-spec -> trigger-model-run        run a model on the pinned data\n"
                     "  add-entry -> leaderboard             score the finished run, read the ranking",
         notes="Reading (list, show, run-spec, leaderboard) needs no login; everything else does.",
@@ -1192,20 +1198,23 @@ def _build_parser() -> argparse.ArgumentParser:
         p = _command(bench_sub, name, help_, usage=f"benchmark {name} <benchmark-id>{more}", description=description,
                      examples=examples, notes=notes)
         p.add_argument("id", type=_benchmark_ref, metavar="<benchmark-id>",
-                       help="id as printed by 'benchmark list', or the QID of a final benchmark")
+                       help="the benchmark's number (as printed by 'benchmark list' or 'benchmark drafts') or its QID")
         return p
 
     _command(bench_sub, "list", "List final benchmarks", usage="benchmark list",
              description="List the final benchmarks with their entry counts.")
     _command(bench_sub, "drafts", "List draft benchmarks (needs a token)", usage="benchmark drafts",
-             description="List benchmarks that are still drafts.", notes=_LOGIN_NOTE)
+             description="List benchmarks that are still drafts, with their QIDs ('qid' is null for a private draft).",
+             notes=_LOGIN_NOTE)
     with_id("show", "Show one benchmark", description="Show the definition and state of one benchmark.",
             notes="Drafts are only visible with a token.")
 
     create_p = _command(
         bench_sub, "create", "Create a draft from a JSON file or inline JSON (needs a token)",
         usage="benchmark create <params>",
-        description="Create a draft benchmark. <params> is the path of a JSON file or an inline JSON string.",
+        description="Create a draft benchmark. <params> is the path of a JSON file or an inline JSON string.\n"
+                    "The draft gets a QID and is public at once: it is listed in the catalog marked [draft],\n"
+                    "and its history is permanent, also after 'benchmark delete'.",
         notes=_BENCHMARK_FIELDS + "\n" + _LOGIN_NOTE,
         examples="episerve benchmark create '{\"name\": \"Influenza A+B 2026\", "
                  "\"dataset_qid\": \"Q9493814122238\", \"target_column\": \"viruslast_normalisiert\", "
@@ -1235,11 +1244,24 @@ def _build_parser() -> argparse.ArgumentParser:
                         "it pins whatever the lakeFS head is at that moment.",
             notes=_LOGIN_NOTE)
     with_id("copy", "Copy a benchmark as a new draft",
-            description="Create a new draft with the same definition. This is how a final benchmark is changed.",
+            description="Create a new draft with the same definition. This is how a final benchmark is changed.\n"
+                        "The copy has its own QID and is public at once. A private draft cannot be copied:\n"
+                        "its creator publishes it first.",
+            notes=_LOGIN_NOTE)
+    with_id("publish", "Make a private draft public (permanent)",
+            description="Publish a private draft (one whose 'qid' is null): it gets a QID and is listed in the catalog\n"
+                        "marked [draft]. Publishing is permanent: its history stays retrievable, also after\n"
+                        "'benchmark delete'. Only the draft's creator can publish it.",
+            notes=_LOGIN_NOTE)
+    with_id("delete", "Delete a draft",
+            description="Delete a draft: it is removed from the catalog. The history of a public draft stays\n"
+                        "retrievable. Only the draft's creator or an administrator can delete it. A benchmark that\n"
+                        "was ever finalized is not deleted: use 'benchmark retire'.",
             notes=_LOGIN_NOTE)
     with_id("retire", "Hide a benchmark from the lists",
             description="Retire a benchmark: it disappears from the lists and takes no new entries,\n"
-                        "but its leaderboard stays readable.", notes=_LOGIN_NOTE)
+                        "but its leaderboard stays readable. Retiring a public draft deletes it\n"
+                        "(see 'benchmark delete').", notes=_LOGIN_NOTE)
     with_id("run-spec", "Show the generated input file and config to run a model on a final benchmark",
             description="Print what a model run needs to use the benchmark's pinned data: the input URL\n"
                         "(with ?version=<data commit>), the SQL, the file name and the forecast length.\n"

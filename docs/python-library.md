@@ -74,6 +74,10 @@ spec = client.get_benchmark_run_spec(draft["id"])   # same shape as a model-run 
 client.add_benchmark_entry(draft["id"], "Q1788513584728")
 ```
 
+A draft has a QID (`draft["qid"]`) and is public from the moment it is created; its history is permanent.
+`client.publish_benchmark(id)` makes a private draft public, and `client.delete_benchmark(id)` removes a
+draft that was never finalized from the catalog.
+
 ## Pathogen cards
 
 ```python

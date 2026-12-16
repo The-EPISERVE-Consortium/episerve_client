@@ -117,6 +117,25 @@ class TestBenchmarkMethods:
         assert [c.args for c in req.call_args_list] == [
             ("POST", "/benchmarks/2/retire"), ("DELETE", "/benchmarks/2/entries/7")]
 
+    def test_publish_posts_and_returns_the_benchmark(self):
+        with patch.object(self.client._http, "request", return_value=_respond({"id": 2, "qid": "Q7"})) as req:
+            assert self.client.publish_benchmark(2) == {"id": 2, "qid": "Q7"}
+        assert req.call_args.args == ("POST", "/benchmarks/2/publish")
+
+    def test_delete_returns_none(self):
+        with patch.object(self.client._http, "request", return_value=_respond(None, 204)) as req:
+            assert self.client.delete_benchmark("Q1792274309877") is None
+        assert req.call_args.args == ("DELETE", "/benchmarks/Q1792274309877")
+
+    def test_facade_publish_and_delete(self):
+        client = EpiserveClient()
+        with patch.object(client.api, "publish_benchmark", return_value={"qid": "Q7"}) as publish, \
+                patch.object(client.api, "delete_benchmark", return_value=None) as delete:
+            assert client.publish_benchmark(2) == {"qid": "Q7"}
+            assert client.delete_benchmark("Q7") is None
+        publish.assert_called_once_with(2)
+        delete.assert_called_once_with("Q7")
+
     def test_errors_are_raised(self):
         import httpx
         response = _respond({"detail": "no"}, 422)
@@ -246,6 +265,9 @@ class TestCLI:
              ("create_benchmark", (), {"name": "x", "dataset_qid": "Q1"})),
             (["benchmark", "retire", "3"], ("retire_benchmark", (3,), {})),
             (["benchmark", "remove-entry", "3", "7"], ("remove_benchmark_entry", (3, 7), {})),
+            (["benchmark", "publish", "3"], ("publish_benchmark", (3,), {})),
+            (["benchmark", "delete", "3"], ("delete_benchmark", (3,), {})),
+            (["benchmark", "delete", "q1792274309877"], ("delete_benchmark", ("Q1792274309877",), {})),
         ):
             calls.clear()
             monkeypatch.setattr(sys, "argv", ["episerve", *argv])
@@ -332,7 +354,8 @@ class TestHelpScreens:
 
         commands = dict(_all_parsers(_build_parser()))
         for path in (("trigger-model-run",), ("benchmark", "create"), ("benchmark", "finalize"),
-                     ("benchmark", "add-entry"), ("benchmark", "remove-entry"), ("benchmark", "drafts")):
+                     ("benchmark", "add-entry"), ("benchmark", "remove-entry"), ("benchmark", "drafts"),
+                     ("benchmark", "publish"), ("benchmark", "delete")):
             assert "requires a token" in commands[path].format_help(), path
         assert "requires a token" not in commands[("benchmark", "leaderboard")].format_help()
 
