@@ -105,7 +105,8 @@ episerve benchmark delete Q1792274309877      # remove a draft from the catalog
 ```
 
 `publish` is for a private draft (`qid` is `null`): it gets a QID and is listed in the catalog marked
-`[draft]`. Only its creator can publish it, and this cannot be undone. A private draft cannot be copied
+`[draft]`. Only its creator can publish it, and this cannot be undone. A private draft becomes public,
+permanently, when its creator publishes or finalizes it (finalizing gives it a new QID); it cannot be copied
 before it is published.
 
 `delete` removes a draft from the catalog; the history of a public draft stays retrievable. Only the
