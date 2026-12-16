@@ -103,18 +103,28 @@ class EpiserveApiClient:
         """Pathogen cards: ``published`` (reviewed, the default), ``draft`` or ``all``."""
         return self._get("/pathogen-cards", params={"status": status})
 
-    def get_pathogen_card(self, qid: str, version: str | None = None) -> dict:
-        """One card with its document and validation result; ``version`` is a lakeFS commit."""
-        return self._get(f"/pathogen-cards/{qid}", params={"version": version} if version else None)
+    def get_pathogen_card(self, qid: str, version: str | None = None, release: str | None = None) -> dict:
+        """One pathogen card with its document, its published versions (``releases``) and validation result.
+
+        By default the latest published version, before the first one the working state. ``release`` is a
+        published version (``"1.1"``) or ``"working"``; ``version`` is a lakeFS commit.
+        """
+        params = _body({"version": version, "release": release}, drop_none=True)
+        return self._get(f"/pathogen-cards/{qid}", params=params or None)
 
     def list_scenario_cards(self, status: str = "published") -> list[dict]:
         """Scenario cards: ``published`` (the default), ``draft`` or ``all``."""
         return self._get("/scenario-cards", params={"status": status})
 
-    def get_scenario_card(self, qid: str, version: str | None = None) -> dict:
-        """One scenario card with its document and validation result, including the check against the
-        pathogen card it pins; ``version`` is a lakeFS commit."""
-        return self._get(f"/scenario-cards/{qid}", params={"version": version} if version else None)
+    def get_scenario_card(self, qid: str, version: str | None = None, release: str | None = None) -> dict:
+        """One scenario card with its document, its published versions (``releases``) and validation result and the check against the
+        pathogen card it pins.
+
+        By default the latest published version, before the first one the working state. ``release`` is a
+        published version (``"1.1"``) or ``"working"``; ``version`` is a lakeFS commit.
+        """
+        params = _body({"version": version, "release": release}, drop_none=True)
+        return self._get(f"/scenario-cards/{qid}", params=params or None)
 
     def create_scenario_card(self, display_name: str, card: dict, description: str = "",
                              license: str = "cc-zero", dry_run: bool = False) -> dict:
@@ -134,11 +144,15 @@ class EpiserveApiClient:
         """Change display_name, description or license of the catalog entry."""
         return self._send("PATCH", f"/scenario-cards/{qid}", fields, _write_params(dry_run, base))
 
-    def publish_scenario_card(self, qid: str, dry_run: bool = False) -> dict:
-        return self._send("POST", f"/scenario-cards/{qid}/publish", None, _write_params(dry_run))
+    def publish_scenario_card(self, qid: str, dry_run: bool = False, bump: str = "minor") -> dict:
+        """Publish the card as it is now as its next version: 1.0 first, then 1.1 (``minor``) or 2.0 (``major``)."""
+        params = {**(_write_params(dry_run) or {}), **({"bump": bump} if bump != "minor" else {})}
+        return self._send("POST", f"/scenario-cards/{qid}/publish", None, params or None)
 
-    def withdraw_scenario_card(self, qid: str, reason: str, dry_run: bool = False) -> dict:
-        return self._send("POST", f"/scenario-cards/{qid}/withdraw", {"reason": reason}, _write_params(dry_run))
+    def withdraw_scenario_card(self, qid: str, version: str, reason: str, dry_run: bool = False) -> dict:
+        """Mark one published version (e.g. ``"1.0"``) as not to be used. It stays readable; this cannot be undone."""
+        return self._send("POST", f"/scenario-cards/{qid}/withdraw", {"version": version, "reason": reason},
+                          _write_params(dry_run))
 
     def put_scenario_card_pdf(self, qid: str, pdf: bytes, title: str | None = None, base: str | None = None,
                               dry_run: bool = False) -> dict:
@@ -246,7 +260,8 @@ class EpiserveApiClient:
     def get_pathogen_evidence(self, qid: str, parameter: str | None = None, subtype: str | None = None,
                               include_excluded: bool = False, version: str | None = None,
                               age: float | None = None, sex: str | None = None,
-                              population: str | None = None, category: str | None = None) -> dict:
+                              population: str | None = None, category: str | None = None,
+                              release: str | None = None) -> dict:
         """The estimates of a card, each with its source.
 
         ``subtype="none"`` selects records without a subtype. ``age`` selects records whose age group
@@ -256,14 +271,15 @@ class EpiserveApiClient:
         answer lists the categories under ``categories``. Excluded and superseded records are left out unless
         asked for. Check ``status`` in the answer: a draft has not been reviewed.
         """
-        params = _body({"parameter": parameter, "subtype": subtype, "version": version, "age": age, "sex": sex,
+        params = _body({"parameter": parameter, "subtype": subtype, "version": version, "release": release,
+                        "age": age, "sex": sex,
                         "population": population, "category": category}, drop_none=True)
         if include_excluded:
             params["include_excluded"] = "true"
         return self._get(f"/pathogen-cards/{qid}/evidence", params=params or None)
 
     def get_pathogen_model_parameters(self, qid: str, formalism: str | None = None, subtype: str | None = None,
-                                      version: str | None = None) -> dict:
+                                      version: str | None = None, release: str | None = None) -> dict:
         """The inputs of a compartmental model (formalism ``sir``, ``seir``) from a card.
 
         Without ``formalism``: each formalism with its inputs and, per subtype, which are ready, missing,
@@ -272,8 +288,9 @@ class EpiserveApiClient:
         used, warnings, and the rates derived from the suggestions (``derived``). Nothing is averaged.
         """
         if formalism is None:
-            return self._get(f"/pathogen-cards/{qid}/model-parameters", params={"version": version} if version else None)
-        params = _body({"subtype": subtype, "version": version}, drop_none=True)
+            params = _body({"version": version, "release": release}, drop_none=True)
+            return self._get(f"/pathogen-cards/{qid}/model-parameters", params=params or None)
+        params = _body({"subtype": subtype, "version": version, "release": release}, drop_none=True)
         return self._get(f"/pathogen-cards/{qid}/model-parameters/{formalism}", params=params or None)
 
     # --- pathogen cards: writing (needs a token with the right 'pathogen-cards') ---
@@ -342,11 +359,15 @@ class EpiserveApiClient:
         return self._send("POST", f"/pathogen-cards/{qid}/review", {"records": record_ids, "result": result},
                           _write_params(dry_run, base))
 
-    def publish_pathogen_card(self, qid: str, dry_run: bool = False) -> dict:
-        return self._send("POST", f"/pathogen-cards/{qid}/publish", None, _write_params(dry_run))
+    def publish_pathogen_card(self, qid: str, dry_run: bool = False, bump: str = "minor") -> dict:
+        """Publish the card as it is now as its next version: 1.0 first, then 1.1 (``minor``) or 2.0 (``major``)."""
+        params = {**(_write_params(dry_run) or {}), **({"bump": bump} if bump != "minor" else {})}
+        return self._send("POST", f"/pathogen-cards/{qid}/publish", None, params or None)
 
-    def withdraw_pathogen_card(self, qid: str, reason: str, dry_run: bool = False) -> dict:
-        return self._send("POST", f"/pathogen-cards/{qid}/withdraw", {"reason": reason}, _write_params(dry_run))
+    def withdraw_pathogen_card(self, qid: str, version: str, reason: str, dry_run: bool = False) -> dict:
+        """Mark one published version (e.g. ``"1.0"``) as not to be used. It stays readable; this cannot be undone."""
+        return self._send("POST", f"/pathogen-cards/{qid}/withdraw", {"version": version, "reason": reason},
+                          _write_params(dry_run))
 
     def replace_pathogen_card(self, qid: str, card: dict, base: str, dry_run: bool = False) -> dict:
         """Upload a whole edited card; ``base`` is the version it was read at."""
@@ -479,3 +500,14 @@ def _body(fields: dict, drop_none: bool = False) -> dict:
         for key, value in fields.items()
         if not (drop_none and value is None)
     }
+
+
+def pin_of(card: dict) -> dict | None:
+    """The pin of the published version a ``get_pathogen_card`` answer shows, or None if it shows none."""
+    if card.get("status") != "published":
+        return None
+    release = next((r for r in card.get("releases") or [] if r.get("version") == card.get("card_version")), None)
+    if release is None:
+        return None
+    return {"qid": card["qid"].upper(), "commit": release["commit"], "version": release["version"],
+            "sha256": release["sha256"]}

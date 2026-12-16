@@ -22,6 +22,7 @@ To find cards and check them:
 
 ```bash
 episerve list scenario-cards --status all     # published (default), draft or all
+episerve scenario-card show Q2455992909918 --release 1.0   # a published version
 episerve scenario-card show Q2455992909918    # the card, validated; exits with 1 if invalid
 ```
 
@@ -31,7 +32,11 @@ about the parameter it fills and fit the scenario's subtype.
 
 ## Pinning a pathogen card
 
-To take values from a pathogen card, put its pin into `pathogen.card` of the scenario:
+A scenario takes values from one exact version of a pathogen card. `pin` prints what belongs into
+`pathogen.card` of the scenario: the QID, the `version` (the latest published one, or `--release 1.0`),
+the `commit` of that version and the `sha256` of the card file. A draft scenario may pin a commit of an
+unpublished card (`--commit`), but it can be published only with a pin of a published version that is
+not withdrawn.
 
 ```bash
 episerve pathogen-card pin Q8256210769484
@@ -40,14 +45,13 @@ episerve pathogen-card pin Q8256210769484
 ```json
 {
   "qid": "Q8256210769484",
-  "commit": "7eeeb7e4c729e658485c8bf42a2168e1f7ef49135a6f3ed719cefa54aae8bc6b",
-  "sha256": "be55ab589676f8dbbf3c37887ef8595b683bd3ff6a0a00b91d7aa9f23823005c"
+  "commit": "<commit of version 1.1>",
+  "version": "1.1",
+  "sha256": "<sha256 of pathogen-card.json at that commit>"
 }
 ```
 
-The commit is the newest of the card (`--commit` pins another one); the checksum is of
-`pathogen-card.json` at that commit, read from the DOIP server. The card's status goes to stderr:
-a published scenario should pin a published card. Then name records by id:
+Then name records by id:
 
 ```json
 "parameters": {
@@ -99,21 +103,22 @@ episerve scenario-card pdf Q2455992909918 report.pdf --title 'Scenario report'  
 episerve scenario-card pdf-get Q2455992909918 -o report.pdf
 episerve scenario-card pdf-remove Q2455992909918
 episerve scenario-card publish Q2455992909918
-episerve scenario-card withdraw Q2455992909918 --reason 'wrong population'
+episerve scenario-card withdraw Q2455992909918 1.0 --reason 'wrong population'
 episerve scenario-card history Q2455992909918
 ```
 
 The server keeps these rules: the QID comes from `scenario.id`, which cannot change; a new card is a
-draft with version 0.1.0; only `publish` and `withdraw` change the status (the author decides, there
-is no review); `put` raises the minor version, `update` the patch version. The catalog shows a
-change within a minute.
+draft; `publish` freezes the card as version 1.0, then 1.1 (or 2.0 with `--major`), and the author
+decides, there is no review; a published version never changes, and a later `put` is a draft until you
+publish again; `withdraw` marks one version as not to be used, which cannot be undone. The catalog
+shows a change within a minute.
 
 ### A PDF with the scenario
 
 A card can carry a PDF with a human readable text about the scenario, written elsewhere, for example the report
 the scenario comes from. It is stored in the folder of the card and listed in its metadata record, and the
 card names it in `scenario.document`; the catalog shows it as a resource and on the Scenario tab. A new PDF
-raises the minor version, and every version of the card keeps the PDF it had.
+makes the card a draft, and every published version keeps the PDF it had.
 
 The PDF is informal. It is not pinned and nothing checks it against the card, so it can drift away from it:
 the author is responsible for keeping the two in step. A run uses the card, not the PDF.

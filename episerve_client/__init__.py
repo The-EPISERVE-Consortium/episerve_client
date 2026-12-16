@@ -1,4 +1,5 @@
 from .api_client import EpiserveApiClient
+from episerve_client.api_client import pin_of
 from .ckan_client import EpisserveCkanClient
 from .doip_client import EpiserveDoipClient
 from .version import __version__
@@ -74,8 +75,8 @@ class EpiserveClient:
     def list_pathogen_cards(self, status: str = "published") -> list[dict]:
         return self.api.list_pathogen_cards(status)
 
-    def get_pathogen_card(self, qid: str, version: str | None = None) -> dict:
-        return self.api.get_pathogen_card(qid, version)
+    def get_pathogen_card(self, qid: str, version: str | None = None, release: str | None = None) -> dict:
+        return self.api.get_pathogen_card(qid, version, release)
 
     def get_pathogen_evidence(self, qid: str, **filters) -> dict:
         return self.api.get_pathogen_evidence(qid, **filters)
@@ -83,16 +84,30 @@ class EpiserveClient:
     def get_pathogen_model_parameters(self, qid: str, formalism: str | None = None, **kwargs) -> dict:
         return self.api.get_pathogen_model_parameters(qid, formalism, **kwargs)
 
-    def pin_pathogen_card(self, qid: str, commit: str | None = None) -> dict:
-        return self.doip.pin_pathogen_card(qid, commit)
+    def pin_pathogen_card(self, qid: str, commit: str | None = None, release: str | None = None) -> dict:
+        """What a scenario card needs to pin a pathogen card, under ``pin``.
+
+        Without ``commit``: the latest published version of the card, or the one named by ``release``. A card
+        that was never published is pinned at its newest commit, without a version; such a scenario cannot be
+        published.
+        """
+        if commit:
+            return self.doip.pin_pathogen_card(qid, commit)
+        card = self.api.get_pathogen_card(qid, release=release)
+        pin = pin_of(card)
+        if pin:
+            return {"pin": pin, "status": "published", "card_version": pin["version"]}
+        if release:
+            raise ValueError(f"version {release} of {qid} is {card.get('status') or 'not published'}; it cannot be pinned")
+        return self.doip.pin_pathogen_card(qid)
 
     # --- scenario cards ---
 
     def list_scenario_cards(self, status: str = "published") -> list[dict]:
         return self.api.list_scenario_cards(status)
 
-    def get_scenario_card(self, qid: str, version: str | None = None) -> dict:
-        return self.api.get_scenario_card(qid, version)
+    def get_scenario_card(self, qid: str, version: str | None = None, release: str | None = None) -> dict:
+        return self.api.get_scenario_card(qid, version, release)
 
     # writing scenario cards: see EpiserveApiClient for the arguments
     def create_scenario_card(self, *args, **kwargs):

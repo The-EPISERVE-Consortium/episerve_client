@@ -31,6 +31,7 @@ def _print_banner() -> None:
 import httpx
 
 from client_cli import update_check
+from episerve_client.api_client import pin_of
 from episerve_client import EpiserveApiClient, EpisserveCkanClient, EpiserveDoipClient
 from episerve_client.version import __version__
 
@@ -258,6 +259,15 @@ def cmd_run_show(args):
     _out(_api(args).get_run(args.run_id), args.raw)
 
 
+def _release(args) -> dict:
+    release = getattr(args, "release", None)
+    return {"release": release} if release else {}
+
+
+def _bump(args) -> dict:
+    return {"bump": "major"} if args.major else {}
+
+
 def cmd_pathogen_card(args):
     if args.card_command is None:
         args._card_parser.print_help(sys.stderr)
@@ -266,22 +276,30 @@ def cmd_pathogen_card(args):
     command = args.card_command
     dry = getattr(args, "dry_run", False)
     if command == "pin":
-        result = _doip(args).pin_pathogen_card(args.qid, args.commit)
-        print(f"  card_version {result['card_version'] or '?'}, status {result['status'] or '?'}"
-              + ("" if result["status"] == "published" else
-                 " (a published scenario should pin a published card)"), file=sys.stderr)
-        _out(result["pin"], args.raw)
+        pin = None
+        if not args.commit:
+            card = client.get_pathogen_card(args.qid, release=args.release)
+            pin = pin_of(card)
+            if pin is None and args.release:
+                sys.exit(f"Version {args.release} of {args.qid} is {card.get('status') or 'not published'}; it cannot be pinned.")
+        if pin:
+            print(f"  version {pin['version']}", file=sys.stderr)
+        else:
+            result = _doip(args).pin_pathogen_card(args.qid, args.commit)
+            pin = result["pin"]
+            print("  no published version is pinned: a scenario with this pin cannot be published", file=sys.stderr)
+        _out(pin, args.raw)
         return
     if command == "show":
-        result = client.get_pathogen_card(args.qid, version=args.commit)
+        result = client.get_pathogen_card(args.qid, version=args.commit, **_release(args))
     elif command == "evidence":
         result = client.get_pathogen_evidence(
             args.qid, parameter=args.parameter, subtype=args.subtype,
             include_excluded=args.include_excluded, version=args.commit,
-            age=args.age, sex=args.sex, population=args.population, category=args.category)
+            age=args.age, sex=args.sex, population=args.population, category=args.category, **_release(args))
     elif command == "model-parameters":
         result = client.get_pathogen_model_parameters(args.qid, args.formalism, subtype=args.subtype,
-                                                      version=args.commit)
+                                                      version=args.commit, **_release(args))
     elif command == "export":
         card = client.get_pathogen_card_document(args.qid, version=args.commit)
         with open(args.output, "w", encoding="utf-8") as f:
@@ -318,9 +336,9 @@ def cmd_pathogen_card(args):
                                                      "unchecked" if args.unchecked else "checked",
                                                      base=args.base, dry_run=dry)
     elif command == "publish":
-        result = client.publish_pathogen_card(args.qid, dry_run=dry)
+        result = client.publish_pathogen_card(args.qid, dry_run=dry, **_bump(args))
     elif command == "withdraw":
-        result = client.withdraw_pathogen_card(args.qid, args.reason, dry_run=dry)
+        result = client.withdraw_pathogen_card(args.qid, args.card_release, args.reason, dry_run=dry)
     elif command == "put":
         result = client.replace_pathogen_card(args.qid, _load_json(args.card), args.base, dry_run=dry)
     else:  # history
@@ -339,7 +357,7 @@ def cmd_scenario_card(args):
     command = args.scenario_command
     dry = getattr(args, "dry_run", False)
     if command == "show":
-        result = client.get_scenario_card(args.qid, version=args.commit)
+        result = client.get_scenario_card(args.qid, version=args.commit, **_release(args))
         _out(result, args.raw)
         if result.get("valid") is False:
             sys.exit(1)
@@ -373,9 +391,9 @@ def cmd_scenario_card(args):
             f.write(data)
         result = {"qid": args.qid, "file": args.output, "bytes": len(data)}
     elif command == "publish":
-        result = client.publish_scenario_card(args.qid, dry_run=dry)
+        result = client.publish_scenario_card(args.qid, dry_run=dry, **_bump(args))
     elif command == "withdraw":
-        result = client.withdraw_scenario_card(args.qid, args.reason, dry_run=dry)
+        result = client.withdraw_scenario_card(args.qid, args.card_release, args.reason, dry_run=dry)
     else:  # history
         result = client.get_scenario_card_history(args.qid)
     if dry and not getattr(args, "show_card", False) and isinstance(result, dict):
@@ -630,7 +648,7 @@ def _build_parser() -> argparse.ArgumentParser:
                     "  models     registered forecast models (docker image and tag, description, ...)\n"
                     "  runs       all model runs with status, timestamps and input/output files\n"
                     "  pathogen-cards\n"
-                    "             what is known about a pathogen; by default only published (reviewed) cards\n"
+                    "             what is known about a pathogen; by default only cards with a published version\n"
                     "  scenario-cards\n"
                     "             the start of a simulation (pathogen values, population, initial state);\n"
                     "             by default only published cards",
@@ -754,7 +772,7 @@ def _build_parser() -> argparse.ArgumentParser:
     card_p = _command(
         sub, "pathogen-card", "Read, create and change pathogen cards", usage="pathogen-card <subcommand> <QID>",
         description="A pathogen card collects estimates of epidemiological parameters of one pathogen, each with\n"
-                    "its source. A card with status 'draft' has not been reviewed.\n\n"
+                    "its source. It is published in versions (1.0, 1.1, 2.0); a card with status 'draft' is not a published version.\n\n"
                     "reading (no login):  show, evidence, model-parameters, export, pin\n"
                     "changing (login, right 'pathogen-cards'):\n"
                     "  create, update, add-subtype, rename-subtype, remove-subtype,\n"
@@ -781,8 +799,10 @@ def _build_parser() -> argparse.ArgumentParser:
         if qid:
             p.add_argument("qid", metavar="<QID>", help="card id, as printed by 'list pathogen-cards'")
         if commit:
-            p.add_argument("--commit", metavar="<commit>",
-                           help="read the card at this lakeFS commit (default: the one the catalog links to)")
+            p.add_argument("--commit", metavar="<commit>", help="read the card at this lakeFS commit")
+            p.add_argument("--release", metavar="<version>",
+                           help="read this published version, e.g. 1.1, or 'working' for the card as it is now "
+                                "(default: the latest published version)")
         if write:
             p.add_argument("--dry-run", action="store_true",
                            help="apply and validate the change, but write nothing")
@@ -802,7 +822,7 @@ def _build_parser() -> argparse.ArgumentParser:
         usage="<QID> [--category CATEGORY] [--parameter NAME] [--subtype ID] [--age YEARS] [--sex SEX]\n"
               "       [--population GROUP] [--include-excluded] [--commit COMMIT]",
         description="Print the records of a card. Excluded and superseded records are left out unless\n"
-                    "--include-excluded is given. Check 'status' in the output: a draft has not been reviewed.\n"
+                    "--include-excluded is given. Check 'status' in the output: a draft is not a published version.\n"
                     "The parameters fall into four categories: transmission, infection_course (incubation,\n"
                     "latent and infectious period), clinical_course (hospital and ICU delays and stays) and\n"
                     "severity (risks); the output lists them under 'categories'.",
@@ -937,12 +957,18 @@ def _build_parser() -> argparse.ArgumentParser:
     rv_p.add_argument("--unchecked", action="store_true", help="set the records to unchecked instead")
     with_base(rv_p)
 
-    card_command("publish", "Release the card for use", write=True, usage="<QID>",
-                 description="Set the status to published. Refused while a record in use (not excluded or\n"
-                             "superseded) is unchecked.")
-    wd_p = card_command("withdraw", "Set a published card back to draft", write=True, usage="<QID> --reason TEXT",
-                        description="Set the status to draft, e.g. when an error was found; the reason is recorded.")
-    wd_p.add_argument("--reason", required=True, metavar="<text>", help="why the card is withdrawn")
+    pub_p = card_command("publish", "Publish the card as its next version", write=True, usage="<QID> [--major]",
+                         description="Freeze the card as it is now as a version: 1.0 first, then 1.1, or 2.0 with --major.\n"
+                                     "A published version never changes; later edits are a draft until you publish again.\n"
+                                     "Refused while a record in use (not excluded or superseded) is unchecked.")
+    pub_p.add_argument("--major", action="store_true", help="a major update: 1.3 becomes 2.0 (default: 1.4)")
+    wd_p = card_command("withdraw", "Mark a published version as not to be used", write=True,
+                        usage="<QID> <version> --reason TEXT",
+                        description="Withdraw one published version, e.g. when an error was found. It stays readable and\n"
+                                    "shows the reason. This cannot be undone; publish a corrected card as a new version.",
+                        examples="episerve pathogen-card withdraw Q8256210769484 1.0 --reason 'wrong table'")
+    wd_p.add_argument("card_release", metavar="<version>", help="the published version to withdraw, e.g. 1.0")
+    wd_p.add_argument("--reason", required=True, metavar="<text>", help="why the version is withdrawn")
 
     put_p = card_command(
         "put", "Upload a whole edited card", write=True, usage="<QID> <card> --base COMMIT",
@@ -961,21 +987,23 @@ def _build_parser() -> argparse.ArgumentParser:
     hi_p.add_argument("record_id", metavar="<id>", nargs="?", help="only the changes of this record")
 
     pin_p = card_command(
-        "pin", "Print what a scenario card needs to pin this card", usage="<QID> [--commit COMMIT]",
-        description="Print {\"qid\", \"commit\", \"sha256\"} for pathogen.card of a scenario card: the newest\n"
-                    "commit of the card (or --commit) and the SHA-256 of pathogen-card.json at that commit,\n"
-                    "read from the DOIP server. The card's status and version go to stderr.",
+        "pin", "Print what a scenario card needs to pin this card", usage="<QID> [--release VERSION | --commit COMMIT]",
+        description="Print {\"qid\", \"commit\", \"version\", \"sha256\"} for pathogen.card of a scenario card: the\n"
+                    "latest published version of the card, or the one named by --release. A card that was never\n"
+                    "published is pinned at its newest commit without a version, and so is --commit; a scenario\n"
+                    "with such a pin cannot be published.",
         notes="A scenario reads the card at exactly this commit; the checksum must match.",
         examples="episerve pathogen-card pin Q8256210769484\n"
                  "episerve --raw pathogen-card pin Q8256210769484 > pin.json")
-    pin_p.add_argument("--commit", metavar="<commit>", help="pin this lakeFS commit (default: the newest)")
+    pin_p.add_argument("--release", metavar="<version>", help="pin this published version, e.g. 1.0 (default: the latest)")
+    pin_p.add_argument("--commit", metavar="<commit>", help="pin this lakeFS commit, without a version")
 
     # scenario-card
     sc_p = _command(
         sub, "scenario-card", "Read, create and change scenario cards", usage="scenario-card <subcommand> <QID>",
         description="A scenario card describes the start of a simulation: the pathogen with its parameter\n"
                     "values (records of a pinned pathogen card, or set by hand with a source), the population\n"
-                    "and the initial state. A card with status 'draft' is not released.\n\n"
+                    "and the initial state. It is published in versions (1.0, 1.1, 2.0); a card with status 'draft'\nis not a published version.\n\n"
                     "reading (no login):  show, export\n"
                     "changing (login, right 'scenario-cards'):  create, put, update, pdf, pdf-remove, publish, withdraw, history\n\n"
                     "The server validates every change: the card against the spec scenario-card, and against\n"
@@ -994,8 +1022,10 @@ def _build_parser() -> argparse.ArgumentParser:
                                    "including the check against the pathogen card it pins (read at the pinned\n"
                                    "commit, checksum compared). Exits with 1 when the card is not valid.")
     show_sc.add_argument("qid", metavar="<QID>", help="card id, as printed by 'list scenario-cards'")
-    show_sc.add_argument("--commit", metavar="<commit>",
-                         help="read the card at this lakeFS commit (default: the one the catalog links to)")
+    show_sc.add_argument("--commit", metavar="<commit>", help="read the card at this lakeFS commit")
+    show_sc.add_argument("--release", metavar="<version>",
+                         help="read this published version, e.g. 1.1, or 'working' for the card as it is now "
+                              "(default: the latest published version)")
 
     def sc_command(name, help_, *, usage, description, examples="", qid=True, write=False):
         p = _command(sc_sub, name, help_, usage=f"scenario-card {name} {usage}", description=description,
@@ -1064,13 +1094,18 @@ def _build_parser() -> argparse.ArgumentParser:
                         examples="episerve scenario-card pdf-get Q2455992909918 -o report.pdf")
     sc_get.add_argument("-o", "--output", required=True, metavar="<file>", help="where to write the PDF")
     sc_get.add_argument("--commit", metavar="<commit>", help="read the card at this lakeFS commit")
-    sc_command("publish", "Release a scenario card for use", write=True, usage="<QID>",
-               description="Set the status to published. The author decides; there is no review.",
-               examples="episerve scenario-card publish Q2455992909918")
-    sc_wd = sc_command("withdraw", "Set a published scenario card back to draft", write=True,
-                       usage="<QID> --reason TEXT", description="Set the status to draft; the reason goes into the history.",
-                       examples="episerve scenario-card withdraw Q2455992909918 --reason 'wrong population'")
-    sc_wd.add_argument("--reason", required=True, metavar="<text>", help="why the card is withdrawn")
+    sc_pub = sc_command("publish", "Publish a scenario card as its next version", write=True, usage="<QID> [--major]",
+                        description="Freeze the scenario as it is now as a version: 1.0 first, then 1.1, or 2.0 with --major.\n"
+                                    "The author decides; there is no review. A pinned pathogen card must be pinned at a\n"
+                                    "published version that is not withdrawn (see 'pathogen-card pin').",
+                        examples="episerve scenario-card publish Q2455992909918")
+    sc_pub.add_argument("--major", action="store_true", help="a major update: 1.3 becomes 2.0 (default: 1.4)")
+    sc_wd = sc_command("withdraw", "Mark a published version of a scenario card as not to be used", write=True,
+                       usage="<QID> <version> --reason TEXT",
+                       description="Withdraw one published version. It stays readable and shows the reason. This cannot be undone.",
+                       examples="episerve scenario-card withdraw Q2455992909918 1.0 --reason 'wrong population'")
+    sc_wd.add_argument("card_release", metavar="<version>", help="the published version to withdraw, e.g. 1.0")
+    sc_wd.add_argument("--reason", required=True, metavar="<text>", help="why the version is withdrawn")
     sc_command("history", "Show who changed a scenario card", usage="<QID>",
                description="List the changes of the card, newest first: version, time, user, operation.\n"
                            "Needs a login.")

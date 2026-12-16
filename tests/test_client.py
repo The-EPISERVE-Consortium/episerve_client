@@ -502,7 +502,7 @@ class TestPathogenCards:
             client.get_pathogen_card("Q1", "abc")
             client.get_pathogen_evidence("Q1", subtype="a")
         cards.assert_called_once_with("draft")
-        card.assert_called_once_with("Q1", "abc")
+        card.assert_called_once_with("Q1", "abc", None)
         evidence.assert_called_once_with("Q1", subtype="a")
 
     @pytest.mark.parametrize("argv,expected", [
@@ -597,8 +597,8 @@ class TestPathogenCardWrites:
         assert self.send("review_pathogen_card_records", "Q1", ["ev-0001"])[1:3] == (
             "/pathogen-cards/Q1/review", {"records": ["ev-0001"], "result": "checked"})
         assert self.send("publish_pathogen_card", "Q1")[:2] == ("POST", "/pathogen-cards/Q1/publish")
-        assert self.send("withdraw_pathogen_card", "Q1", "error")[1:3] == (
-            "/pathogen-cards/Q1/withdraw", {"reason": "error"})
+        assert self.send("withdraw_pathogen_card", "Q1", "1.0", "error")[1:3] == (
+            "/pathogen-cards/Q1/withdraw", {"version": "1.0", "reason": "error"})
         assert self.send("replace_pathogen_card", "Q1", card, "c" * 64) == (
             "PUT", "/pathogen-cards/Q1/document", card, {"base": "c" * 64})
 
@@ -645,7 +645,8 @@ class TestPathogenCardWrites:
         (["review", "Q1", "ev-0001", "--unchecked"],
          ("review_pathogen_card_records", ("Q1", ["ev-0001"], "unchecked"), {"base": None, "dry_run": False})),
         (["publish", "Q1"], ("publish_pathogen_card", ("Q1",), {"dry_run": False})),
-        (["withdraw", "Q1", "--reason", "error"], ("withdraw_pathogen_card", ("Q1", "error"), {"dry_run": False})),
+        (["withdraw", "Q1", "1.0", "--reason", "error"], ("withdraw_pathogen_card", ("Q1", "1.0", "error"), {"dry_run": False})),
+        (["publish", "Q1", "--major"], ("publish_pathogen_card", ("Q1",), {"dry_run": False, "bump": "major"})),
         (["put", "Q1", "{\"records\": []}", "--base", "abc"],
          ("replace_pathogen_card", ("Q1", {"records": []}, "abc"), {"dry_run": False})),
         (["history", "Q1"], ("get_pathogen_card_history", ("Q1", None), {})),
@@ -809,7 +810,7 @@ class TestScenarioCards:
             client.get_scenario_card("Q1", "c")
             client.pin_pathogen_card("Q2", "d")
         listed.assert_called_once_with("all")
-        shown.assert_called_once_with("Q1", "c")
+        shown.assert_called_once_with("Q1", "c", None)
         pinned.assert_called_once_with("Q2", "d")
 
     def test_pdf(self):
@@ -907,8 +908,8 @@ class TestScenarioCardWrites:
         assert self.send("update_scenario_card", "Q1", {"description": "x"}) == (
             "PATCH", "/scenario-cards/Q1", {"description": "x"}, None)
         assert self.send("publish_scenario_card", "Q1") == ("POST", "/scenario-cards/Q1/publish", None, None)
-        assert self.send("withdraw_scenario_card", "Q1", "why") == (
-            "POST", "/scenario-cards/Q1/withdraw", {"reason": "why"}, None)
+        assert self.send("withdraw_scenario_card", "Q1", "1.0", "why") == (
+            "POST", "/scenario-cards/Q1/withdraw", {"version": "1.0", "reason": "why"}, None)
 
     def test_reads(self):
         with patch.object(self.client._http, "get", return_value=_respond({})) as get:
@@ -1045,3 +1046,43 @@ def test_a_benchmark_argument_is_a_number_or_a_qid(ref, capsys):
     with pytest.raises(SystemExit):
         _build_parser().parse_args(["benchmark", "show", ref])
     assert "neither a benchmark id" in capsys.readouterr().err
+
+
+class TestPublishedVersions:
+    RELEASE = {"version": "1.1", "commit": "c" * 64, "sha256": "d" * 64}
+    CARD = {"qid": "Q1", "status": "published", "card_version": "1.1", "releases": [RELEASE]}
+
+    def test_the_pin_of_a_published_version(self):
+        from episerve_client.api_client import pin_of
+        assert pin_of(self.CARD) == {"qid": "Q1", "commit": "c" * 64, "version": "1.1", "sha256": "d" * 64}
+
+    @pytest.mark.parametrize("status", ["draft", "withdrawn"])
+    def test_no_pin_of_a_draft_or_a_withdrawn_version(self, status):
+        from episerve_client.api_client import pin_of
+        assert pin_of({**self.CARD, "status": status}) is None
+
+    def test_the_library_pins_the_published_version(self):
+        client = EpiserveClient()
+        with patch.object(client.api, "get_pathogen_card", return_value=self.CARD) as read:
+            assert client.pin_pathogen_card("Q1")["pin"]["version"] == "1.1"
+        read.assert_called_once_with("Q1", release=None)
+
+    def test_a_withdrawn_version_is_not_pinned(self):
+        client = EpiserveClient()
+        with patch.object(client.api, "get_pathogen_card", return_value={**self.CARD, "status": "withdrawn"}):
+            with pytest.raises(ValueError, match="withdrawn"):
+                client.pin_pathogen_card("Q1", release="1.1")
+
+    def test_a_card_without_versions_is_pinned_at_its_newest_commit(self):
+        client = EpiserveClient()
+        with patch.object(client.api, "get_pathogen_card", return_value={"qid": "Q1", "status": "draft"}), \
+                patch.object(client.doip, "pin_pathogen_card", return_value={"pin": {"qid": "Q1"}}) as newest:
+            assert client.pin_pathogen_card("Q1") == {"pin": {"qid": "Q1"}}
+        newest.assert_called_once_with("Q1")
+
+    def test_a_version_is_read_by_number(self):
+        from episerve_client.api_client import EpiserveApiClient
+        api = EpiserveApiClient("https://api.test")
+        with patch.object(api, "_get", return_value={}) as get:
+            api.get_scenario_card("Q1", release="1.0")
+        get.assert_called_once_with("/scenario-cards/Q1", params={"release": "1.0"})

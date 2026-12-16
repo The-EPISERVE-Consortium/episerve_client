@@ -2,8 +2,11 @@
 
 A pathogen card collects published estimates of epidemiological parameters of one pathogen,
 such as the incubation period or the hospitalisation risk. Each estimate is a **record**
-(`ev-0001`, `ev-0002`, ...) with its source. A card is a **draft** until all its records have
-been checked against their sources and the card has been published.
+(`ev-0001`, `ev-0002`, ...) with its source.
+
+A card is published in **versions**: `1.0`, `1.1`, `2.0`. A published version never changes. Until
+the first one the card is a **draft**, and later edits are a draft until you publish again. To cite
+a card, give its QID, the version and the commit of that version (`releases` in the output of `show`).
 
 The fields of a card are described in the
 [pathogen card spec](https://github.com/The-EPISERVE-Consortium/episerve_specs/blob/main/src/episerve_specs/specs/pathogen_card/README.md).
@@ -13,7 +16,7 @@ The fields of a card are described in the
 Reading needs no login.
 
 ```bash
-episerve list pathogen-cards                     # published cards; --status draft | all
+episerve list pathogen-cards                     # cards with a published version; --status draft | all
 episerve pathogen-card show Q0591625990785       # the card and its validation result
 episerve pathogen-card evidence Q0591625990785   # its records
 ```
@@ -42,7 +45,8 @@ WHO grEPI database:
 | `severity` | risks: hospitalisation, ICU, ventilation and fatality |
 
 The output of `evidence` lists them under `categories`. `show` and `evidence` take
-`--commit <version>` to read an earlier version of the card.
+`--release 1.0` to read a published version, `--release working` for the card as it is now, or
+`--commit <commit>` for an exact commit.
 
 ## What a card gives a model
 
@@ -78,14 +82,10 @@ You say what changes; the server does the rest. On every change it:
 
 - gives new records the next free id (ids are never reused);
 - sets new and changed records to `unchecked`;
-- sets the card to `draft` if a record in use (neither excluded nor superseded) is unchecked. Adding a record to a
-  published card therefore makes it a draft again, until the record is checked and the card
-  published again;
-- raises `card_version`: the minor number when records were added (`0.1.0` to `0.2.0`), the
-  patch number for other changes; a review alone leaves it;
-- validates the card. An invalid result is refused with `HTTP 422` and the errors, and nothing
-  is written;
-- saves the change as a new version with your name. The catalog shows it within about a minute.
+- sets the card to `draft`: what you changed is not a published version yet. The published versions
+  stay as they are, and `card_version` changes only when you publish;
+- validates the card and refuses a change that would make it invalid;
+- saves the change as a new commit with your name.
 
 !!! tip "Always try a change first"
     Every change takes `--dry-run`: the server applies and validates it but writes nothing.
@@ -137,7 +137,8 @@ episerve pathogen-card include $Q ev-0042                         # use it again
 episerve pathogen-card review $Q ev-0136 ev-0137                  # checked against the source
 episerve pathogen-card review $Q ev-0136 --unchecked              # take the mark back
 episerve pathogen-card publish $Q
-episerve pathogen-card withdraw $Q --reason "error in ev-0042"    # back to draft
+episerve pathogen-card publish $Q --major                         # 2.0 instead of the next 1.x
+episerve pathogen-card withdraw $Q 1.0 --reason "error in ev-0042" # version 1.0 must not be used
 ```
 
 Mark a record as checked only after comparing it with its source: value, unit, parameter,
@@ -173,7 +174,7 @@ episerve pathogen-card create card.json --name pathogen-card-measles \
 `card.json` holds `pathogen`, `diseases`, `subtypes`, `records` and `notes`; start from the
 example `invented-pathogen.json` in
 [episerve_specs](https://github.com/The-EPISERVE-Consortium/episerve_specs/tree/main/src/episerve_specs/specs/pathogen_card).
-The server sets the status (`draft`), the version (`0.1.0`), the record ids and the catalog
+The server sets the status (`draft`), the record ids and the catalog
 entry. The QID comes from `--name`, which can never change. If a card with that name exists,
 `create` answers `HTTP 409`.
 
