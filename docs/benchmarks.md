@@ -89,17 +89,38 @@ its leaderboard stays readable.
 
 ## Run a model on a benchmark
 
+A benchmark is a fixed forecasting task: everyone gets the same input data and predicts the same
+period, so models can be compared fairly. Here you run a model on such a task; at the end you have a
+forecast that can be scored and added to the leaderboard.
+
+**1. Get the benchmark's settings**, here of benchmark 3:
+
 ```bash
 episerve benchmark run-spec 3 > spec.json
 ```
 
-prints a model-run request with the benchmark's pinned input, the SQL, the file name and the
-forecast length. Add `model_image` and the model's own `config`, then start it as in
-[Run a model](data-and-runs.md#run-a-model):
+`spec.json` contains the input file at its pinned version, the SQL and, under `config`, the forecast
+length.
+
+**2. Add your model and its parameters**, here TimesFM with one year of history. Keep what is already
+in `config`: it makes the model forecast the benchmark's test period. You can edit the file by hand
+or use [jq](https://jqlang.org/):
 
 ```bash
-episerve trigger-model-run spec.json
+jq '.model_image = "ghcr.io/the-episerve-consortium/model__prediction__generic__timesfm"
+    | .config.history_length = 365' spec.json > params.json
 ```
+
+Other models take other parameters; see [check the configuration](data-and-runs.md#1-check-the-configuration).
+
+**3. Start the run.** This needs a [login](getting-started.md#log-in):
+
+```bash
+episerve trigger-model-run params.json
+```
+
+How to follow it is described under [Run a model](data-and-runs.md#3-follow-it). When the run has
+finished, an administrator can [add it to the leaderboard](#add-the-run-to-the-leaderboard).
 
 ## Add the run to the leaderboard
 

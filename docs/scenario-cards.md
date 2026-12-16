@@ -8,6 +8,18 @@ Runs cannot start from a scenario yet.
 
 ## Reading
 
+A scenario card describes the starting point of an epidemic simulation: the pathogen and its
+parameters, the population and who is infected at the start. Downloading it gives you these values
+and their sources as one file, to use in your own model.
+
+To download a card (no login needed):
+
+```bash
+episerve scenario-card export Q2455992909918 -o card.json
+```
+
+To find cards and check them:
+
 ```bash
 episerve list scenario-cards --status all     # published (default), draft or all
 episerve scenario-card show Q2455992909918    # the card, validated; exits with 1 if invalid
@@ -47,9 +59,34 @@ a published scenario should pin a published card. Then name records by id:
 
 ## Writing
 
-Writing needs an account with the right `scenario-cards`; log in with `episerve login`. Every change
-takes `--dry-run`: the server checks it and shows the result, but writes nothing. A change that would
-make the card invalid is refused, and nothing is written.
+Write a scenario card when you want to document the assumptions behind a simulation so that others
+can check and reuse them. It's easiest to start from an existing card and change what is different in
+yours; you need an account with the right `scenario-cards` ([log in](getting-started.md#log-in) first).
+
+1. Download a similar card:
+
+    ```bash
+    episerve scenario-card export Q2455992909918 -o card.json
+    ```
+
+2. Edit `card.json`: give it a new `scenario.id`, then change the values and their sources.
+
+3. Check it without saving anything:
+
+    ```bash
+    episerve scenario-card create card.json --display-name 'Scenario card: ...' --dry-run
+    ```
+
+4. Create it with the same command without `--dry-run`. The new card is a draft.
+
+    ```bash
+    episerve scenario-card create card.json --display-name 'Scenario card: ...'
+    ```
+
+### Other commands
+
+Every change takes `--dry-run`: the server checks it and shows the result, but writes nothing. A change
+that would make the card invalid is refused, and nothing is written.
 
 ```bash
 episerve scenario-card create card.json --display-name 'Scenario card: ...' --dry-run

@@ -5,6 +5,19 @@ Every item on the platform (a dataset, a model, a model run, a pathogen or scena
 
 ## Find data
 
+EPISERVE collects public data on infectious diseases, such as case numbers, wastewater measurements
+and vaccination rates. Every dataset can be downloaded as a file, without an account.
+
+To download a dataset, here the laboratory-confirmed influenza cases:
+
+```bash
+episerve list datasets                          # find the dataset and its QID
+episerve item list-components Q8399965930733    # see which files it has
+episerve item download Q8399965930733 IfSG_Influenzafaelle.parquet -o influenza.parquet
+```
+
+The other kinds of items are listed the same way:
+
 ```bash
 episerve list datasets                  # processed datasets: QID, name, description, DOIP link
 episerve list models                    # forecast models: image, tag, parameters
