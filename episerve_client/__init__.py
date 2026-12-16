@@ -109,7 +109,11 @@ class EpiserveClient:
     def get_scenario_card(self, qid: str, version: str | None = None, release: str | None = None) -> dict:
         return self.api.get_scenario_card(qid, version, release)
 
+    def get_scenario_model_parameters(self, qid: str, formalism: str = "seir", **kwargs) -> dict:
+        return self.api.get_scenario_model_parameters(qid, formalism, **kwargs)
+
     # writing scenario cards: see EpiserveApiClient for the arguments
+
     def create_scenario_card(self, *args, **kwargs):
         return self.api.create_scenario_card(*args, **kwargs)
 

@@ -362,6 +362,10 @@ def cmd_scenario_card(args):
         if result.get("valid") is False:
             sys.exit(1)
         return
+    if command == "model-parameters":
+        _out(client.get_scenario_model_parameters(args.qid, args.formalism, version=args.commit, **_release(args)),
+             args.raw)
+        return
     if command == "export":
         stored = client.get_scenario_card_document(args.qid, version=args.commit)
         with open(args.output, "w", encoding="utf-8") as f:
@@ -1004,7 +1008,7 @@ def _build_parser() -> argparse.ArgumentParser:
         description="A scenario card describes the start of a simulation: the pathogen with its parameter\n"
                     "values (records of a pinned pathogen card, or set by hand with a source), the population\n"
                     "and the initial state. It is published in versions (1.0, 1.1, 2.0); a card with status 'draft'\nis not a published version.\n\n"
-                    "reading (no login):  show, export\n"
+                    "reading (no login):  show, model-parameters, export\n"
                     "changing (login, right 'scenario-cards'):  create, put, update, pdf, pdf-remove, publish, withdraw, history\n\n"
                     "The server validates every change: the card against the spec scenario-card, and against\n"
                     "the pathogen card it pins (read at the pinned commit, checksum compared). An invalid\n"
@@ -1037,6 +1041,22 @@ def _build_parser() -> argparse.ArgumentParser:
             p.add_argument("--show-card", action="store_true",
                            help="with --dry-run: also print the card and its metadata record as they would be")
         return p
+
+    mp_sc = sc_command("model-parameters", "Show the inputs a scenario gives a compartmental model and its start",
+                       usage="<QID> [FORMALISM] [--commit COMMIT]",
+                       description="The inputs of a formalism (sir or seir, default seir) as the scenario names them: per\n"
+                                   "input a record of the pinned pathogen card or a value set by hand, with its status\n"
+                                   "(ready, ready_manual, invalid, missing), warnings and the rates derived from the\n"
+                                   "values (beta, sigma, gamma). A record with only a median is used, with a warning.\n"
+                                   "'start' gives the population, the fraction in each state and the effectively\n"
+                                   "susceptible fraction (from vaccination or protection), and 'not_used' what a\n"
+                                   "compartmental model leaves out. Computed on every call.",
+                       examples="episerve scenario-card model-parameters Q4681400746424\n"
+                                "episerve scenario-card model-parameters Q4681400746424 sir")
+    mp_sc.add_argument("formalism", nargs="?", default="seir", metavar="<formalism>", help="sir or seir (default: seir)")
+    mp_sc.add_argument("--commit", metavar="<commit>", help="read the card at this lakeFS commit")
+    mp_sc.add_argument("--release", metavar="<version>",
+                       help="read this published version, e.g. 1.1, or 'working' (default: the latest published version)")
 
     sc_exp = sc_command("export", "Save a scenario card to a file for editing", usage="<QID> -o FILE [--commit COMMIT]",
                         description="Write the card, as stored now (the catalog may lag behind), to a file and\n"

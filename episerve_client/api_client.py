@@ -126,6 +126,18 @@ class EpiserveApiClient:
         params = _body({"version": version, "release": release}, drop_none=True)
         return self._get(f"/scenario-cards/{qid}", params=params or None)
 
+    def get_scenario_model_parameters(self, qid: str, formalism: str = "seir", version: str | None = None,
+                                      release: str | None = None) -> dict:
+        """The inputs of a compartmental model (formalism ``sir``, ``seir``) from a scenario card, and its start.
+
+        Each input is the value the scenario names, a record of the pinned pathogen card or a value set by
+        hand: ``status`` ``ready``, ``ready_manual``, ``invalid`` (see ``problems``) or ``missing``; ``derived``
+        holds the rates. A record with only a median is used, with a warning. ``start`` gives the population,
+        the fraction in each state and the effectively susceptible fraction; ``not_used`` what the model leaves out.
+        """
+        params = _body({"version": version, "release": release}, drop_none=True)
+        return self._get(f"/scenario-cards/{qid}/model-parameters/{formalism}", params=params or None)
+
     def create_scenario_card(self, display_name: str, card: dict, description: str = "",
                              license: str = "cc-zero", dry_run: bool = False) -> dict:
         """Create a scenario card as a draft; its QID comes from ``scenario-card-<scenario.id>``."""

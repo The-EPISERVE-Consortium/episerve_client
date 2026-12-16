@@ -30,6 +30,27 @@ episerve scenario-card show Q2455992909918    # the card, validated; exits with 
 at the pinned commit, its SHA-256 must match, and each record the scenario names must exist, be
 about the parameter it fills and fit the scenario's subtype.
 
+## What a scenario gives a model
+
+A compartmental model needs R0, the latent period (SEIR only) and the infectious period, and a starting state.
+`model-parameters` shows what the scenario gives it:
+
+```bash
+episerve scenario-card model-parameters Q4681400746424        # SEIR (default)
+episerve scenario-card model-parameters Q4681400746424 sir    # SIR
+```
+
+A scenario has already chosen its values, so nothing is suggested or averaged (unlike
+[`pathogen-card model-parameters`](pathogen-cards.md#what-a-card-gives-a-model)). Each input is `ready` (a
+record of the pinned pathogen card, read at the pinned commit), `ready_manual` (set by hand, with its source; an
+"Assumption: ..." is flagged), `invalid` (see `problems`) or `missing`. A record with only a median is used as the
+value, with a warning. `derived` holds the rates beta, sigma and gamma once every input has a value.
+
+`start` gives the population, the fraction in each state and `effective_susceptible`, the fraction that can be
+infected: those not yet in a state, less the people protected by vaccination or by `population.protection`. A
+compartmental model has no protected state, so `not_used` names what it leaves out: age groups, vaccination and
+protection, severity and hospital stay. From Python: `EpiserveClient().get_scenario_model_parameters(qid, "seir")`.
+
 ## Pinning a pathogen card
 
 A scenario takes values from one exact version of a pathogen card. `pin` prints what belongs into

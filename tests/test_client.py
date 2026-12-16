@@ -801,6 +801,11 @@ class TestScenarioCards:
         assert self.call("get_scenario_card", "Q1") == ("/scenario-cards/Q1", None)
         assert self.call("get_scenario_card", "Q1", version="abc") == ("/scenario-cards/Q1", {"version": "abc"})
 
+    def test_model_parameters(self):
+        assert self.call("get_scenario_model_parameters", "Q1") == ("/scenario-cards/Q1/model-parameters/seir", None)
+        assert self.call("get_scenario_model_parameters", "Q1", "sir", release="1.0") == (
+            "/scenario-cards/Q1/model-parameters/sir", {"release": "1.0"})
+
     def test_facade(self):
         client = EpiserveClient()
         with patch.object(client.api, "list_scenario_cards", return_value=[]) as listed, \
@@ -809,6 +814,9 @@ class TestScenarioCards:
             client.list_scenario_cards("all")
             client.get_scenario_card("Q1", "c")
             client.pin_pathogen_card("Q2", "d")
+        with patch.object(client.api, "get_scenario_model_parameters", return_value={}) as mp:
+            client.get_scenario_model_parameters("Q1", "sir", release="1.0")
+        mp.assert_called_once_with("Q1", "sir", release="1.0")
         listed.assert_called_once_with("all")
         shown.assert_called_once_with("Q1", "c", None)
         pinned.assert_called_once_with("Q2", "d")
