@@ -1,6 +1,7 @@
 import argparse
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -211,6 +212,15 @@ def cmd_item_download(args):
     else:
         for chunk in client.download(args.qid, args.component_id):
             sys.stdout.buffer.write(chunk)
+
+
+def _benchmark_ref(value: str):
+    """A benchmark named on the command line: its id as int, or its QID in upper case."""
+    if re.fullmatch(r"[0-9]+", value):
+        return int(value)
+    if re.fullmatch(r"[Qq][0-9]+", value):
+        return value.upper()
+    raise argparse.ArgumentTypeError(f"{value!r} is neither a benchmark id (like 3) nor a QID (like Q1792274309877)")
 
 
 def _load_json(raw: str):
@@ -572,7 +582,7 @@ def _build_parser() -> argparse.ArgumentParser:
   episerve health
   episerve list runs
   episerve run show Q1748526042817
-  episerve benchmark leaderboard 3 --rank-by mae
+  episerve benchmark leaderboard Q1792274309877 --rank-by mae
   episerve item download Q1748526042817 output/predictions.tsv -o predictions.tsv
   episerve --cli-version
 
@@ -681,7 +691,7 @@ def _build_parser() -> argparse.ArgumentParser:
         examples="episerve trigger-model-run params.json\n"
                  "episerve trigger-model-run '{\"model_image\": \"ghcr.io/...\", "
                  "\"input_data_files\": [[\"https://...\", \"input.parquet\"]], \"config\": {}}'\n"
-                 "episerve benchmark run-spec 3     # a ready-made start for a benchmark run",
+                 "episerve benchmark run-spec Q1792274309877   # a ready-made start for a benchmark run",
     )
     trigger_p.add_argument("params", metavar="<params>", help="path to a JSON file, or an inline JSON string")
 
@@ -1172,8 +1182,8 @@ def _build_parser() -> argparse.ArgumentParser:
                     "  add-entry -> leaderboard             score the finished run, read the ranking",
         notes="Reading (list, show, run-spec, leaderboard) needs no login; everything else does.",
         examples="episerve benchmark list\n"
-                 "episerve benchmark leaderboard 3 --rank-by mae\n"
-                 "episerve benchmark add-entry 3 Q1788513584728",
+                 "episerve benchmark leaderboard Q1792274309877 --rank-by mae\n"
+                 "episerve benchmark add-entry Q1792274309877 Q1788513584728",
     )
     bench_sub = _subcommands(bench_p, "benchmark_command")
     bench_p.set_defaults(_benchmark_parser=bench_p)
@@ -1181,7 +1191,8 @@ def _build_parser() -> argparse.ArgumentParser:
     def with_id(name, help_, *, description, examples="", notes="", more=""):
         p = _command(bench_sub, name, help_, usage=f"benchmark {name} <benchmark-id>{more}", description=description,
                      examples=examples, notes=notes)
-        p.add_argument("id", type=int, metavar="<benchmark-id>", help="id as printed by 'benchmark list'")
+        p.add_argument("id", type=_benchmark_ref, metavar="<benchmark-id>",
+                       help="id as printed by 'benchmark list', or the QID of a final benchmark")
         return p
 
     _command(bench_sub, "list", "List final benchmarks", usage="benchmark list",
@@ -1233,7 +1244,7 @@ def _build_parser() -> argparse.ArgumentParser:
             description="Print what a model run needs to use the benchmark's pinned data: the input URL\n"
                         "(with ?version=<data commit>), the SQL, the file name and the forecast length.\n"
                         "The output has the shape of a model-run request.",
-            examples="episerve benchmark run-spec 3 > spec.json   # add model_image and the model's own "
+            examples="episerve benchmark run-spec Q1792274309877 > spec.json   # add model_image and the model's own "
                      "config, then trigger-model-run")
 
     lb_p = with_id(
@@ -1245,8 +1256,8 @@ def _build_parser() -> argparse.ArgumentParser:
               "  rmse            root mean squared error (lower is better)\n"
               "  coverage        share of observations inside the 80% interval (closest to 0.8 is best)\n"
               "  interval_score  width of the 80% interval plus a penalty for misses (lower is better)",
-        examples="episerve benchmark leaderboard 3\n"
-                 "episerve benchmark leaderboard 3 --rank-by interval_score --all-runs",
+        examples="episerve benchmark leaderboard Q1792274309877\n"
+                 "episerve benchmark leaderboard Q1792274309877 --rank-by interval_score --all-runs",
     )
     lb_p.add_argument("--rank-by", choices=["mae", "rmse", "coverage", "interval_score"],
                       default="mae", help="ranking metric (default: mae)")
@@ -1258,7 +1269,7 @@ def _build_parser() -> argparse.ArgumentParser:
                     "The run must have read its input at the benchmark's pinned commit and have succeeded.\n"
                     "It can take up to about an hour after a run finishes until it is known to the catalog.",
         notes="If the run is refused, the reason is printed and nothing is stored.\n" + _LOGIN_NOTE,
-        examples="episerve benchmark add-entry 3 Q1788513584728",
+        examples="episerve benchmark add-entry Q1792274309877 Q1788513584728",
     )
     add_p.add_argument("run_qid", metavar="<run-QID>", help="the finished model run")
     rm_p = with_id(

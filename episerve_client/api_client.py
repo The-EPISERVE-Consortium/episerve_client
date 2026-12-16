@@ -366,7 +366,7 @@ class EpiserveApiClient:
         """Draft benchmarks (needs a token)."""
         return self._get("/benchmarks/drafts")
 
-    def get_benchmark(self, benchmark_id: int) -> dict:
+    def get_benchmark(self, benchmark_id: int | str) -> dict:
         """One benchmark; a draft needs a token."""
         return self._get(f"/benchmarks/{benchmark_id}")
 
@@ -395,44 +395,44 @@ class EpiserveApiClient:
         }
         return self._send("POST", "/benchmarks", _body(body, drop_none=True))
 
-    def update_benchmark(self, benchmark_id: int, **fields) -> dict:
+    def update_benchmark(self, benchmark_id: int | str, **fields) -> dict:
         """Change fields of a draft; only the given fields are sent and ``None`` clears an optional one."""
         return self._send("PATCH", f"/benchmarks/{benchmark_id}", _body(fields))
 
-    def check_benchmark(self, benchmark_id: int) -> dict:
+    def check_benchmark(self, benchmark_id: int | str) -> dict:
         """Check a draft against the current data; stores nothing."""
         return self._send("POST", f"/benchmarks/{benchmark_id}/check")
 
-    def finalize_benchmark(self, benchmark_id: int) -> dict:
+    def finalize_benchmark(self, benchmark_id: int | str) -> dict:
         """Pin the current lakeFS commit and make the draft final.
 
         Unlike the web designer this does not compare against the commit of an earlier check.
         """
         return self._send("POST", f"/benchmarks/{benchmark_id}/finalize")
 
-    def copy_benchmark(self, benchmark_id: int) -> dict:
+    def copy_benchmark(self, benchmark_id: int | str) -> dict:
         """Copy a benchmark as a new draft."""
         return self._send("POST", f"/benchmarks/{benchmark_id}/copy")
 
-    def retire_benchmark(self, benchmark_id: int) -> None:
+    def retire_benchmark(self, benchmark_id: int | str) -> None:
         """Hide a benchmark from the lists."""
         self._send("POST", f"/benchmarks/{benchmark_id}/retire")
 
-    def get_benchmark_run_spec(self, benchmark_id: int) -> dict:
+    def get_benchmark_run_spec(self, benchmark_id: int | str) -> dict:
         """Input files, SQL and config suggestion for running a model on a final benchmark."""
         return self._get(f"/benchmarks/{benchmark_id}/run-spec")
 
-    def get_leaderboard(self, benchmark_id: int, rank_by: str = "mae", all_runs: bool = False) -> dict:
+    def get_leaderboard(self, benchmark_id: int | str, rank_by: str = "mae", all_runs: bool = False) -> dict:
         """The stored ranking. ``rank_by``: ``mae``, ``rmse``, ``coverage`` or ``interval_score``."""
         return self._get(
             f"/benchmarks/{benchmark_id}/leaderboard", params={"rank_by": rank_by, "all_runs": all_runs}
         )
 
-    def add_benchmark_entry(self, benchmark_id: int, run_qid: str) -> dict:
+    def add_benchmark_entry(self, benchmark_id: int | str, run_qid: str) -> dict:
         """Score a finished model run and add it to the leaderboard (needs a token)."""
         return self._send("POST", f"/benchmarks/{benchmark_id}/entries", {"run_qid": run_qid})
 
-    def remove_benchmark_entry(self, benchmark_id: int, entry_id: int) -> None:
+    def remove_benchmark_entry(self, benchmark_id: int | str, entry_id: int) -> None:
         """Remove an entry (soft); add the run again to recompute it."""
         self._send("DELETE", f"/benchmarks/{benchmark_id}/entries/{entry_id}")
 

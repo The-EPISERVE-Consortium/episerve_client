@@ -239,6 +239,8 @@ class TestCLI:
             (["benchmark", "leaderboard", "3", "--rank-by", "mae", "--all-runs"],
              ("get_leaderboard", (3, "mae", True), {})),
             (["benchmark", "add-entry", "3", "Q9"], ("add_benchmark_entry", (3, "Q9"), {})),
+            (["benchmark", "add-entry", "Q1792274309877", "Q9"], ("add_benchmark_entry", ("Q1792274309877", "Q9"), {})),
+            (["benchmark", "retire", "q1792274309877"], ("retire_benchmark", ("Q1792274309877",), {})),
             (["benchmark", "update", "3", '{"name": "x"}'], ("update_benchmark", (3,), {"name": "x"})),
             (["benchmark", "create", '{"name": "x", "dataset_qid": "Q1"}'],
              ("create_benchmark", (), {"name": "x", "dataset_qid": "Q1"})),
@@ -1012,3 +1014,11 @@ class TestPublications:
         result = subprocess.run([sys.executable, "-m", "client_cli.main", "publication", command, "--help"],
                                 capture_output=True, text=True)
         assert result.returncode == 0 and "publication" in result.stdout
+
+
+@pytest.mark.parametrize("ref", ["flu", "3/retire", "Q12/../4", ""])
+def test_a_benchmark_argument_is_a_number_or_a_qid(ref, capsys):
+    from client_cli.main import _build_parser
+    with pytest.raises(SystemExit):
+        _build_parser().parse_args(["benchmark", "show", ref])
+    assert "neither a benchmark id" in capsys.readouterr().err
