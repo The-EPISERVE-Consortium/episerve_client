@@ -1094,3 +1094,41 @@ class TestPublishedVersions:
         with patch.object(api, "_get", return_value={}) as get:
             api.get_scenario_card("Q1", release="1.0")
         get.assert_called_once_with("/scenario-cards/Q1", params={"release": "1.0"})
+
+
+class TestPathogenCardDiff:
+    answer = {
+        "qid": "Q1",
+        "from": {"release": "1.0", "status": "published", "commit": "a" * 64},
+        "to": {"release": "1.1", "status": "published", "commit": "b" * 64},
+        "fields": [{"field": "notes", "old": "before", "new": "after"}],
+        "records": [{"id": "ev-0002", "change": "added", "record": {"parameter": "serial_interval", "unit": "days"}},
+                    {"id": "ev-0003", "change": "excluded", "fields": [{"field": "excluded_reason", "new": "pooled"}]}],
+    }
+
+    @pytest.mark.parametrize("args,params", [
+        ((), None), (("1.0",), {"from": "1.0"}), (("1.0", "working"), {"from": "1.0", "to": "working"}),
+    ])
+    def test_request(self, args, params):
+        client = EpiserveClient()
+        with patch.object(client.api, "_get", return_value={}) as get:
+            client.get_pathogen_card_diff("Q1", *args)
+        assert get.call_args.args[0] == "/pathogen-cards/Q1/diff"
+        assert get.call_args.kwargs["params"] == params
+
+    def test_text(self):
+        from client_cli.main import _diff_text
+        text = _diff_text(self.answer)
+        assert "1.0 [aaaaaaaa] -> 1.1 [bbbbbbbb]" in text
+        assert '- "before"' in text and '+ "after"' in text
+        assert "ev-0002  added" in text and "parameter: serial_interval" in text
+        assert "ev-0003  excluded" in text
+
+    def test_no_changes(self):
+        from client_cli.main import _diff_text
+        assert _diff_text({**self.answer, "fields": [], "records": []}).endswith("No changes.")
+
+    def test_withdrawn_is_marked(self):
+        from client_cli.main import _diff_text
+        side = {**self.answer["from"], "status": "withdrawn"}
+        assert "1.0 (withdrawn)" in _diff_text({**self.answer, "from": side})

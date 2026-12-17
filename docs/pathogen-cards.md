@@ -48,6 +48,17 @@ The output of `evidence` lists them under `categories`. `show` and `evidence` ta
 `--release 1.0` to read a published version, `--release working` for the card as it is now, or
 `--commit <commit>` for an exact commit.
 
+## What changed between two versions
+
+```bash
+episerve pathogen-card diff Q8439371268118              # the latest published version against the one before
+episerve pathogen-card diff Q8439371268118 1.0 1.1      # two named versions
+episerve pathogen-card diff Q8439371268118 1.1 working  # what the next version would change
+```
+
+The output lists the records that were added, excluded, superseded, included again or changed,
+with old and new values, and changes to the notes. `--json` prints the answer of the API.
+
 ## What a card gives a model
 
 A compartmental model needs a few numbers from a card. `model-parameters` shows which records

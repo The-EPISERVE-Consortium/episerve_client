@@ -268,6 +268,44 @@ def _bump(args) -> dict:
     return {"bump": "major"} if args.major else {}
 
 
+def _diff_value(value) -> str:
+    return json.dumps(value, ensure_ascii=False)
+
+
+def _diff_fields(fields: list[dict], indent: str) -> list[str]:
+    lines = []
+    for change in fields:
+        lines.append(f"{indent}{change['field']}")
+        if "old" in change:
+            lines.append(f"{indent}  - {_diff_value(change['old'])}")
+        if "new" in change:
+            lines.append(f"{indent}  + {_diff_value(change['new'])}")
+    return lines
+
+
+def _diff_text(diff: dict) -> str:
+    def side(s):
+        label = s["release"] if s["status"] in ("published", "draft") else f"{s['release']} ({s['status']})"
+        return f"{label} [{s['commit'][:8]}]"
+
+    lines = [f"{diff['qid']}  {side(diff['from'])} -> {side(diff['to'])}"]
+    if not diff["fields"] and not diff["records"]:
+        return "\n".join([*lines, "", "No changes."])
+    if diff["fields"]:
+        lines += ["", "Card", *_diff_fields(diff["fields"], "  ")]
+    for record in diff["records"]:
+        lines += ["", f"{record['id']}  {record['change']}"]
+        if "record" in record:
+            r = record["record"]
+            for key in ("parameter", "unit", "summary", "context", "source"):
+                if r.get(key) is not None:
+                    value = r[key] if isinstance(r[key], str) else _diff_value(r[key])
+                    lines.append(f"  {key}: {value}")
+        else:
+            lines += _diff_fields(record["fields"], "  ")
+    return "\n".join(lines)
+
+
 def cmd_pathogen_card(args):
     if args.card_command is None:
         args._card_parser.print_help(sys.stderr)
@@ -289,6 +327,13 @@ def cmd_pathogen_card(args):
             pin = result["pin"]
             print("  no published version is pinned: a scenario with this pin cannot be published", file=sys.stderr)
         _out(pin, args.raw)
+        return
+    if command == "diff":
+        result = client.get_pathogen_card_diff(args.qid, args.from_release, args.to_release)
+        if args.json or args.raw:
+            _out(result, args.raw)
+        else:
+            print(_diff_text(result))
         return
     if command == "show":
         result = client.get_pathogen_card(args.qid, version=args.commit, **_release(args))
@@ -777,7 +822,7 @@ def _build_parser() -> argparse.ArgumentParser:
         sub, "pathogen-card", "Read, create and change pathogen cards", usage="pathogen-card <subcommand> <QID>",
         description="A pathogen card collects estimates of epidemiological parameters of one pathogen, each with\n"
                     "its source. It is published in versions (1.0, 1.1, 2.0); a card with status 'draft' is not a published version.\n\n"
-                    "reading (no login):  show, evidence, model-parameters, export, pin\n"
+                    "reading (no login):  show, evidence, diff, model-parameters, export, pin\n"
                     "changing (login, right 'pathogen-cards'):\n"
                     "  create, update, add-subtype, rename-subtype, remove-subtype,\n"
                     "  add-record, update-record, exclude, supersede, include, review, publish, withdraw, put,\n"
@@ -984,6 +1029,20 @@ def _build_parser() -> argparse.ArgumentParser:
                  "episerve pathogen-card put Q8256210769484 card.json --base <version> --dry-run")
     put_p.add_argument("card", metavar="<card>", help="path to a JSON file")
     with_base(put_p, required=True)
+
+    di_p = card_command(
+        "diff", "Show what changed between two versions of a card", usage="<QID> [<from> [<to>]] [--json]",
+        description="Print the records that were added, excluded, superseded, included again or changed, with old\n"
+                    "and new values, and the changes to the rest of the card's content, such as the notes. Without\n"
+                    "versions: the latest published version against the one before it. With one version: that\n"
+                    "version against the latest published one. Title, description and licence are not part of a\n"
+                    "version and are not compared.",
+        examples="episerve pathogen-card diff Q8439371268118\n"
+                 "episerve pathogen-card diff Q8439371268118 1.0 1.1\n"
+                 "episerve pathogen-card diff Q8439371268118 1.1 working    # what the next version would change")
+    di_p.add_argument("from_release", metavar="<from>", nargs="?", help="the older version, e.g. 1.0")
+    di_p.add_argument("to_release", metavar="<to>", nargs="?", help="the newer version, e.g. 1.1, or 'working'")
+    di_p.add_argument("--json", action="store_true", help="print the answer of the API instead of text")
 
     hi_p = card_command("history", "Show who changed the card, or one record", usage="<QID> [<id>]",
                         description="List the changes of the card, newest first: version, time, user, operation\n"

@@ -81,6 +81,9 @@ class EpiserveClient:
     def get_pathogen_evidence(self, qid: str, **filters) -> dict:
         return self.api.get_pathogen_evidence(qid, **filters)
 
+    def get_pathogen_card_diff(self, qid: str, from_: str | None = None, to: str | None = None) -> dict:
+        return self.api.get_pathogen_card_diff(qid, from_, to)
+
     def get_pathogen_model_parameters(self, qid: str, formalism: str | None = None, **kwargs) -> dict:
         return self.api.get_pathogen_model_parameters(qid, formalism, **kwargs)
 

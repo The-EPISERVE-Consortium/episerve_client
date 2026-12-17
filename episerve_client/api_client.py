@@ -290,6 +290,15 @@ class EpiserveApiClient:
             params["include_excluded"] = "true"
         return self._get(f"/pathogen-cards/{qid}/evidence", params=params or None)
 
+    def get_pathogen_card_diff(self, qid: str, from_: str | None = None, to: str | None = None) -> dict:
+        """What changed between two versions of a card.
+
+        ``from_`` and ``to`` are published versions (``"1.0"``) or ``"working"`` for the card as it is now.
+        Without them: the latest published version against the one before it.
+        """
+        params = _body({"from": from_, "to": to}, drop_none=True)
+        return self._get(f"/pathogen-cards/{qid}/diff", params=params or None)
+
     def get_pathogen_model_parameters(self, qid: str, formalism: str | None = None, subtype: str | None = None,
                                       version: str | None = None, release: str | None = None) -> dict:
         """The inputs of a compartmental model (formalism ``sir``, ``seir``) from a card.
