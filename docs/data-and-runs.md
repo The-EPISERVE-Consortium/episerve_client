@@ -56,6 +56,43 @@ The exit code is 1 when the configuration is invalid.
 
 ### 2. Start the run
 
+The request is a JSON file. `write-config` prepares it: it asks for the model, the input files and
+the model's parameters, checks the parameters against the model card and writes the file. It starts
+nothing, changes nothing on the platform and needs no login.
+
+```bash
+episerve run write-config -o params.json
+```
+
+Everything it asks for can also be given as options, which is what scripts and agents use:
+
+```bash
+episerve run write-config --model Q7611536028271 \
+  --input 'input.parquet=https://doip.episerve.zib.de/doip/retrieve/Q8399965930733/IfSG_Influenzafaelle.parquet' \
+  --config '{"history_length": 52, "prediction_length": 4}' \
+  -o params.json
+```
+
+| Option | Meaning |
+|---|---|
+| `--model` | the registered model, by QID or name |
+| `--input <name>=<address>` | an input file: the name the model sees, then a DOIP retrieve address or a `lakefs://` address. Repeat for more files |
+| `--sql <name>=<query>` | a DuckDB query on the table `df` for the input of that name |
+| `--config` | the model's own parameters, as JSON or a file |
+| `--from-spec <file>` | start from the output of `benchmark run-spec`: its inputs, queries and parameters are kept, and a conflicting `--input`, `--sql` or `--config` is refused |
+| `--model-tag`, `--model-digest` | select the image tag, or pin the image |
+| `-o <file>` | the file to write; `-` writes to standard output. An existing file is only overwritten with `--force` |
+
+Without a terminal, or when values are missing in a script, the command names the missing option
+and stops instead of waiting for input. With a terminal it asks. Choosing a dataset file needs the
+DOIP server (`EPISERVE_DOIP_URL`); an address given with `--input` does not.
+
+What is checked: the parameters, against the model card. If the card declares no parameters, the
+file is still written, with a warning that nothing was checked. What is not checked: that the input
+files have the columns and the format the model expects. An address without `?version=` is not
+pinned in the file; the model runner then tries to pin the current version when the run starts,
+which can fail, so a saved file does not by itself make a run reproducible.
+
 Starting a run needs a [login](getting-started.md#log-in). Pass the request as a JSON file or
 as inline JSON:
 

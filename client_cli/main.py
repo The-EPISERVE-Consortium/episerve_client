@@ -32,6 +32,7 @@ import httpx
 
 from client_cli import update_check
 from episerve_client.api_client import pin_of
+from client_cli import write_config
 from episerve_client import EpiserveApiClient, EpisserveCkanClient, EpiserveDoipClient
 from episerve_client.version import __version__
 
@@ -235,6 +236,85 @@ def _load_json(raw: str):
         except json.JSONDecodeError:
             print(f"Error: '{raw}' is neither a valid file path nor valid JSON.", file=sys.stderr)
             sys.exit(1)
+
+
+def cmd_run_write_config(args):
+    """Prepare the request for ``run start``: from options, or with prompts when values are missing."""
+    wc = write_config
+    try:
+        _write_config(args, wc)
+    except wc.WriteConfigError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        sys.exit(1)
+    except httpx.HTTPError as exc:
+        print(f"Error: the platform could not be reached: {exc}", file=sys.stderr)
+        sys.exit(1)
+
+
+def _write_config(args, wc) -> None:
+    if not args.output:
+        raise wc.WriteConfigError("--output <file> is required ('-' writes to stdout)")
+    spec = None
+    if args.from_spec:
+        if args.input or args.sql:
+            raise wc.WriteConfigError("--from-spec fixes the inputs and queries; do not combine it with --input or --sql")
+        spec = wc.read_spec(_load_json(args.from_spec))
+    user_config = _load_json(args.config) if args.config else None
+    if user_config is not None and not isinstance(user_config, dict):
+        raise wc.WriteConfigError("--config must be a JSON object")
+    if args.output != "-" and Path(args.output).exists() and not args.force:
+        raise wc.WriteConfigError(f"{args.output} exists; pass --force to overwrite it")
+
+    if args.sql and not args.input:
+        raise wc.WriteConfigError("--sql needs --input: each query belongs to the file of an --input")
+    interactive = wc.is_interactive()
+    missing = [opt for opt, absent in (("--model", not args.model), ("--input", not args.input and not spec),
+                                       ("--config", user_config is None and not interactive)) if absent]
+    if missing and not interactive:
+        raise wc.WriteConfigError("missing " + ", ".join(missing) + " (no terminal, so nothing can be asked)")
+
+    api = _api(args)
+    models = api.list_models()
+    ref = args.model or wc.choose_model(models)
+    model = wc.resolve_model(models, ref)
+    wc.describe_model(model)
+
+    doip_url = args.doip_url or os.environ.get("EPISERVE_DOIP_URL")
+    doip = EpiserveDoipClient(doip_url) if doip_url else None
+    if spec:
+        input_files, sql = spec["input_data_files"], wc.trim_sql(list(spec["data_transformation_sql"]))
+    elif args.input:
+        input_files = wc.parse_inputs(args.input)
+        sql = wc.parse_sql_options(args.sql or [], input_files)
+    else:
+        input_files, sql = wc.prompt_inputs(api, doip, doip_url)
+
+    spec_config = spec["config"] if spec else {}
+    if user_config is None:
+        user_config = wc.parameter_prompts(model.get("parameters"), skip=set(spec_config))
+    config = wc.merge_config(spec_config, user_config)
+
+    warnings = wc.check_config(api, model, config)
+    if args.model_digest:
+        warnings.append("--model-digest pins the image, but the config was checked against the current model card")
+    request = wc.build_request(model, input_files, sql, config, model_tag=args.model_tag, model_digest=args.model_digest)
+    wc.say("\nRequest:")
+    wc.say(json.dumps(request, indent=2))
+    for text in warnings:
+        wc.say(f"Warning: {text}")
+    unpinned = [name for uri, name in input_files if "?version=" not in uri]
+    if unpinned:
+        wc.say("Not pinned in this file: " + ", ".join(unpinned) + ". The runner tries to pin the current version "
+               "when the run starts; that can fail, so the file alone does not make the run reproducible.")
+    wc.say("Checked: the config against the model card. Not checked: that the input files have the columns and "
+           "format the model expects.")
+    if interactive and warnings and not wc.ask_yes_no("Save anyway?", False):
+        raise wc.WriteConfigError("cancelled; nothing was written")
+    wc.write_request(request, args.output, force=args.force)
+    if args.output != "-":
+        wc.say(f"Saved {args.output}. Start the run with: episerve run start {args.output}")
+    else:
+        wc.say("Redirect the output to a file, then start the run with: episerve run start <file>")
 
 
 def cmd_run_start(args):
@@ -787,8 +867,8 @@ def _build_parser() -> argparse.ArgumentParser:
     val_p.add_argument("--spec-version", metavar="<N>", help="spec version (default: from conformsTo, else newest)")
 
     # run
-    run_p = _command(sub, "run", "Start a model run or show one", usage="run <subcommand> ...",
-                     description="Start a model run or show one through the API server.")
+    run_p = _command(sub, "run", "Prepare, start or show a model run", usage="run <subcommand> ...",
+                     description="Prepare and start a model run, or show one, through the API server.")
     run_sub = _subcommands(run_p, "run_command")
     run_p.set_defaults(_run_parser=run_p)
     run_start_p = _command(
@@ -810,6 +890,36 @@ def _build_parser() -> argparse.ArgumentParser:
                  "episerve benchmark run-spec Q1792274309877   # a ready-made start for a benchmark run",
     )
     run_start_p.add_argument("params", metavar="<params>", help="path to a JSON file, or an inline JSON string")
+    run_wc_p = _command(
+        run_sub, "write-config", "Prepare the request for 'run start' (nothing is started)",
+        usage="run write-config --output <file> [--model M] [--input NAME=URI ...] [--config JSON]",
+        description="Write the JSON request that 'run start' submits: the model's image, the input files, an\n"
+                    "optional DuckDB query per input and the model's own parameters. Nothing is started and\n"
+                    "nothing on the platform changes; no login is needed (a restricted input may need a token).\n"
+                    "Missing values are asked for in a terminal; without one the command names the missing option.\n"
+                    "The config is checked against the model card. The input files are not: their columns and\n"
+                    "format stay your responsibility.",
+        notes="Input addresses: a DOIP retrieve URL (https://.../doip/retrieve/<QID>/<file>[?version=<commit>]) or\n"
+              "a lakefs:// URI. --from-spec keeps the inputs, queries and config of a 'benchmark run-spec' document;\n"
+              "--input, --sql and a conflicting --config are then refused. --force overwrites the output file.",
+        examples="episerve run write-config -o params.json\n"
+                 "episerve run write-config --model Q7611536028271 \\\n"
+                 "    --input 'input.parquet=https://doip.episerve.zib.de/doip/retrieve/Q1234567890123/data.parquet' \\\n"
+                 "    --config '{\"history_length\": 52, \"prediction_length\": 4}' -o params.json\n"
+                 "episerve benchmark run-spec Q1792274309877 > spec.json\n"
+                 "episerve run write-config --from-spec spec.json --model Q7611536028271 -o params.json\n"
+                 "episerve run start params.json",
+    )
+    run_wc_p.add_argument("--model", metavar="<QID|name>", help="the registered model (default: ask)")
+    run_wc_p.add_argument("--input", metavar="<name>=<URI>", action="append", help="an input file (repeatable)")
+    run_wc_p.add_argument("--sql", metavar="<name>=<query>", action="append",
+                          help="DuckDB query for the input of that name (repeatable)")
+    run_wc_p.add_argument("--config", metavar="<JSON|file>", help="the model's own parameters")
+    run_wc_p.add_argument("--from-spec", metavar="<file>", help="a 'benchmark run-spec' document to start from")
+    run_wc_p.add_argument("--model-tag", metavar="<tag>", help="image tag (default: the catalog's)")
+    run_wc_p.add_argument("--model-digest", metavar="<sha256:...>", help="pin the image to this digest")
+    run_wc_p.add_argument("--output", "-o", metavar="<file>", help="the file to write, or - for stdout")
+    run_wc_p.add_argument("--force", action="store_true", help="overwrite an existing output file")
     run_show_p = _command(
         run_sub, "show", "Show the status of one model run via the API", usage="run show <run-QID>",
         description="Print status, timestamps, computation time and input/output files of one run as JSON.",
@@ -1448,7 +1558,7 @@ def main():
             if args.run_command is None:
                 args._run_parser.print_help(sys.stderr)
                 sys.exit(0)
-            {"start": cmd_run_start, "show": cmd_run_show}[args.run_command](args)
+            {"start": cmd_run_start, "write-config": cmd_run_write_config, "show": cmd_run_show}[args.run_command](args)
         elif args.command == "item":
             if args.item_command is None:
                 args._item_parser.print_help(sys.stderr)

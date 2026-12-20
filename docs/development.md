@@ -27,6 +27,14 @@ it, not in the current folder.
 # the program is dist/episerve
 ```
 
+## Interactive input
+
+`run write-config` asks questions when a terminal is attached. It uses the standard library
+(`input()`, with prompts on standard error) and no prompt library: the program is a PyInstaller
+binary, and a dependency would add size for plain line input. The prompts live in
+`client_cli/write_config.py`, apart from the request building, validation and file writing, so
+that the tests need no terminal.
+
 ## Release
 
 Push a tag such as `v0.1.21`. The workflow `build-binary.yml` runs the tests, writes the
