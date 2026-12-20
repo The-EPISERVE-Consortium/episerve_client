@@ -72,7 +72,7 @@ A `Connection error` mentioning `my-api-server` means the addresses are not set.
 
 ## Log in
 
-Reading needs no account. Commands that start or change something (`trigger-model-run`,
+Reading needs no account. Commands that start or change something (`run start`,
 `benchmark create`, `pathogen-card add-record`, ...) need a token:
 
 ```bash

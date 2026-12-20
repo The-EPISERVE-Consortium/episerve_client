@@ -9,7 +9,7 @@ creator or an administrator; `publish` is for the draft's creator; `add-entry` a
 
 ```mermaid
 flowchart LR
-  create --> check --> finalize --> run-spec --> trigger-model-run --> add-entry --> leaderboard
+  create --> check --> finalize --> run-spec --> run start --> add-entry --> leaderboard
 ```
 
 A benchmark is named by its QID (`Q1792274309877`, shown on its page in the Data & Model Hub) or by its
@@ -142,7 +142,7 @@ Other models take other parameters; see [check the configuration](data-and-runs.
 **3. Start the run.** This needs a [login](getting-started.md#log-in):
 
 ```bash
-episerve trigger-model-run params.json
+episerve run start params.json
 ```
 
 How to follow it is described under [Run a model](data-and-runs.md#3-follow-it). When the run has

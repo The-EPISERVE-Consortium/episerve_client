@@ -237,7 +237,7 @@ def _load_json(raw: str):
             sys.exit(1)
 
 
-def cmd_trigger_model_run(args):
+def cmd_run_start(args):
     _out(_api(args).trigger_model_run(_load_json(args.params)), args.raw)
 
 
@@ -674,7 +674,7 @@ def _build_parser() -> argparse.ArgumentParser:
     login_p = _command(
         sub, "login", "Authenticate and manage tokens", usage="login [-u USER] [-p PASSWORD] | login status",
         description="Log in to the API server and save the daily token as EPISERVE_API_KEY in ./.env.\n"
-                    "Commands that change data (trigger-model-run, benchmark create/finalize/...) need it.",
+                    "Commands that change data (run start, benchmark create/finalize/...) need it.",
         examples="episerve login -u alice -p secret\nepiserve login status",
         notes="Without -u/-p the values EPISERVE_USERNAME and EPISERVE_PASSWORD are used.",
     )
@@ -749,32 +749,13 @@ def _build_parser() -> argparse.ArgumentParser:
                       help="component id as printed by 'item list-components', e.g. output/predictions.tsv")
     dl_p.add_argument("--output", "-o", metavar="<file>", help="output file path (default: stdout)")
 
-    # trigger-model-run
-    trigger_p = _command(
-        sub, "trigger-model-run", "Trigger a model run via the API", usage="trigger-model-run <params>",
-        description="Start a model run. <params> is the path of a JSON file or an inline JSON string.\n"
-                    "Returns at once (202) with a run_id; follow it with 'run show <run_id>'.",
-        notes="JSON fields:\n"
-              "  model_image             docker image, e.g. ghcr.io/the-episerve-consortium/model__prediction__...\n"
-              "  model_tag               image tag (default latest)\n"
-              "  input_data_files        list of [source_uri, target_filename] pairs (lakefs:// or DOIP URL)\n"
-              "  config                  the model's own parameters, e.g. {\"horizon_weeks\": 4}\n"
-              "  data_transformation_sql optional list, one DuckDB filter per input, run on a table 'df'\n\n"
-              + _LOGIN_NOTE,
-        examples="episerve trigger-model-run params.json\n"
-                 "episerve trigger-model-run '{\"model_image\": \"ghcr.io/...\", "
-                 "\"input_data_files\": [[\"https://...\", \"input.parquet\"]], \"config\": {}}'\n"
-                 "episerve benchmark run-spec Q1792274309877   # a ready-made start for a benchmark run",
-    )
-    trigger_p.add_argument("params", metavar="<params>", help="path to a JSON file, or an inline JSON string")
-
     # check-config
     cc_p = _command(
         sub, "check-config", "Check a run config against a model's card, without starting a run",
         usage="check-config <model> <config>",
-        description="Check a model's config (the 'config' of trigger-model-run) against the parameters its\n"
+        description="Check a model's config (the 'config' of run start) against the parameters its\n"
                     "model card declares: types, ranges, required and unknown keys. Nothing is started.\n"
-                    "Prints valid, the problems (the ones trigger-model-run would be refused with) and the\n"
+                    "Prints valid, the problems (the ones run start would be refused with) and the\n"
                     "config with the defaults filled in. Exit code 1 when the config is invalid.",
         notes="'list models' shows each model's parameters. valid is null when the card declares none.",
         examples="episerve check-config model__prediction__generic__timesfm "
@@ -806,16 +787,35 @@ def _build_parser() -> argparse.ArgumentParser:
     val_p.add_argument("--spec-version", metavar="<N>", help="spec version (default: from conformsTo, else newest)")
 
     # run
-    run_p = _command(sub, "run", "Inspect a model run", usage="run <subcommand> <QID>",
-                     description="Inspect a model run through the API server.")
+    run_p = _command(sub, "run", "Start a model run or show one", usage="run <subcommand> ...",
+                     description="Start a model run or show one through the API server.")
     run_sub = _subcommands(run_p, "run_command")
     run_p.set_defaults(_run_parser=run_p)
+    run_start_p = _command(
+        run_sub, "start", "Start a model run via the API", usage="run start <params>",
+        description="Start a real model run: it consumes cluster resources. <params> is the path of a JSON\n"
+                    "file or an inline JSON string. Returns at once with a run_id. That is the id of the\n"
+                    "submitted workflow, not the QID of the run in the catalog; the QID exists once the\n"
+                    "run is registered, and 'run show' takes the QID.",
+        notes="JSON fields:\n"
+              "  model_image             docker image, e.g. ghcr.io/the-episerve-consortium/model__prediction__...\n"
+              "  model_tag               image tag (default latest)\n"
+              "  input_data_files        list of [source_uri, target_filename] pairs (lakefs:// or DOIP URL)\n"
+              "  config                  the model's own parameters, e.g. {\"horizon_weeks\": 4}\n"
+              "  data_transformation_sql optional list, one DuckDB filter per input, run on a table 'df'\n\n"
+              + _LOGIN_NOTE + " The user also needs the right 'runs'.",
+        examples="episerve run start params.json\n"
+                 "episerve run start '{\"model_image\": \"ghcr.io/...\", "
+                 "\"input_data_files\": [[\"https://...\", \"input.parquet\"]], \"config\": {}}'\n"
+                 "episerve benchmark run-spec Q1792274309877   # a ready-made start for a benchmark run",
+    )
+    run_start_p.add_argument("params", metavar="<params>", help="path to a JSON file, or an inline JSON string")
     run_show_p = _command(
         run_sub, "show", "Show the status of one model run via the API", usage="run show <run-QID>",
         description="Print status, timestamps, computation time and input/output files of one run as JSON.",
         examples="episerve run show Q1748526042817",
     )
-    run_show_p.add_argument("run_id", metavar="<run-QID>", help="the run's id, as printed by 'list runs'")
+    run_show_p.add_argument("run_id", metavar="<run-QID>", help="the run's QID, as printed by 'list runs'")
 
     # pathogen-card
     card_p = _command(
@@ -1298,7 +1298,7 @@ def _build_parser() -> argparse.ArgumentParser:
                     "are scored once and ranked on its leaderboard.\n\n"
                     "typical flow:\n"
                     "  create -> check -> finalize          design (needs a login; a draft is public at once)\n"
-                    "  run-spec -> trigger-model-run        run a model on the pinned data\n"
+                    "  run-spec -> run start                run a model on the pinned data\n"
                     "  add-entry -> leaderboard             score the finished run, read the ranking",
         notes="Reading (list, show, run-spec, leaderboard) needs no login; everything else does.",
         examples="episerve benchmark list\n"
@@ -1381,7 +1381,7 @@ def _build_parser() -> argparse.ArgumentParser:
                         "(with ?version=<data commit>), the SQL, the file name and the forecast length.\n"
                         "The output has the shape of a model-run request.",
             examples="episerve benchmark run-spec Q1792274309877 > spec.json   # add model_image and the model's own "
-                     "config, then trigger-model-run")
+                     "config, then run start")
 
     lb_p = with_id(
         "leaderboard", "Show the ranked leaderboard",
@@ -1435,7 +1435,6 @@ def main():
         "login":              cmd_login,
         "health":             cmd_health,
         "list":               cmd_list,
-        "trigger-model-run":  cmd_trigger_model_run,
         "check-config":       cmd_check_config,
         "validate":           cmd_validate,
         "pathogen-card":      cmd_pathogen_card,
@@ -1449,7 +1448,7 @@ def main():
             if args.run_command is None:
                 args._run_parser.print_help(sys.stderr)
                 sys.exit(0)
-            cmd_run_show(args)
+            {"start": cmd_run_start, "show": cmd_run_show}[args.run_command](args)
         elif args.command == "item":
             if args.item_command is None:
                 args._item_parser.print_help(sys.stderr)

@@ -291,7 +291,7 @@ class TestCLI:
 
     def test_trigger_invalid_json(self, tmp_path):
         result = subprocess.run(
-            [sys.executable, "-m", "client_cli.main", "trigger-model-run", "not-a-file-or-json"],
+            [sys.executable, "-m", "client_cli.main", "run", "start", "not-a-file-or-json"],
             capture_output=True, text=True,
         )
         assert result.returncode == 1
@@ -311,7 +311,7 @@ class TestCLI:
         with patch("episerve_client.api_client.httpx.Client") as mock_cls:
             mock_cls.return_value._http = MagicMock()
             result = subprocess.run(
-                [sys.executable, "-m", "client_cli.main", "trigger-model-run", str(params_file)],
+                [sys.executable, "-m", "client_cli.main", "run", "start", str(params_file)],
                 capture_output=True, text=True, env={**__import__("os").environ, "EPISERVE_API_URL": "http://localhost:8000"},
             )
         assert result.returncode in (0, 1)
@@ -349,11 +349,38 @@ class TestHelpScreens:
         for expected in ("datasets", "models", "runs", "benchmark list", "run show <QID>", "examples:"):
             assert expected in text
 
+    def test_trigger_model_run_is_gone(self):
+        from client_cli.main import _build_parser
+
+        parser = _build_parser()
+        assert "trigger-model-run" not in parser.format_help()
+        with pytest.raises(SystemExit) as exc:
+            parser.parse_args(["trigger-model-run", "params.json"])
+        assert exc.value.code == 2
+
+    def test_run_start_sends_the_params_to_the_api(self, monkeypatch, tmp_path):
+        import client_cli.main as cli
+
+        seen = []
+
+        class Fake:
+            def trigger_model_run(self, params):
+                seen.append(params)
+                return {"run_id": "abc"}
+
+        params_file = tmp_path / "params.json"
+        params_file.write_text(json.dumps({"model_image": "ghcr.io/test", "config": {}}))
+        monkeypatch.setattr(cli, "_api", lambda args: Fake())
+        for argument in (str(params_file), '{"model_image": "ghcr.io/test", "config": {}}'):
+            monkeypatch.setattr(sys, "argv", ["episerve", "run", "start", argument])
+            cli.main()
+        assert seen == [{"model_image": "ghcr.io/test", "config": {}}] * 2
+
     def test_commands_that_need_a_login_say_so(self):
         from client_cli.main import _build_parser
 
         commands = dict(_all_parsers(_build_parser()))
-        for path in (("trigger-model-run",), ("benchmark", "create"), ("benchmark", "finalize"),
+        for path in (("run", "start"), ("benchmark", "create"), ("benchmark", "finalize"),
                      ("benchmark", "add-entry"), ("benchmark", "remove-entry"), ("benchmark", "drafts"),
                      ("benchmark", "publish"), ("benchmark", "delete")):
             assert "requires a token" in commands[path].format_help(), path

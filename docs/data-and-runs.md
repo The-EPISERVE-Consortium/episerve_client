@@ -60,7 +60,7 @@ Starting a run needs a [login](getting-started.md#log-in). Pass the request as a
 as inline JSON:
 
 ```bash
-episerve trigger-model-run params.json
+episerve run start params.json
 ```
 
 ```json title="params.json"
@@ -83,14 +83,16 @@ episerve trigger-model-run params.json
 | `config` | the model's own parameters (see step 1) |
 | `data_transformation_sql` | optional: one DuckDB query per input file, run on a table `df`, to filter it before the model sees it |
 
-The command returns at once with a `run_id`. For a run on a fixed benchmark,
+The command returns at once with a `run_id`. That is the id of the submitted workflow, not the
+QID of the run in the catalog; the QID exists once the run is registered. For a run on a fixed benchmark,
 `episerve benchmark run-spec <id>` prints a ready-made request; see
 [Benchmarks](benchmarks.md).
 
 ### 3. Follow it
 
 ```bash
-episerve run show <run_id>       # status, times, computation time, input and output files
+episerve list runs               # the run appears with its QID once it is registered
+episerve run show <run-QID>      # status, times, computation time, input and output files
 ```
 
 When the run has finished, download its results with `item list-components` and
@@ -110,7 +112,7 @@ episerve item download Q1797369849529 input/config_prefect.json -o recorded.json
 jq '{model_image, model_tag, model_digest, input_data_files, data_transformation_sql,
      config: (.config_json | fromjson)}' recorded.json > params.json
 
-episerve trigger-model-run params.json
+episerve run start params.json
 ```
 
 This starts a new run with its own QID; the original stays as it is. To extend a run instead, edit
