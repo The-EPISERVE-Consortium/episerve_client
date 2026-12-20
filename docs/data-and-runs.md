@@ -117,7 +117,8 @@ episerve run start params.json --dry-run
 The API checks the request, your permission to start runs and, where available, model parameters
 against the current model card. It reports whether the parameters were checked; an unknown model,
 a missing schema or a digest-pinned image leaves them unchecked. A login with run permission is
-required. The dry run does not check input availability, whether the data fits the model, the image
+required. The client exits non-zero if model parameters could not be checked. The dry run does not
+check input availability, whether the data fits the model, the image
 or execution. A successful check does not guarantee that a run will succeed.
 
 Starting a run needs a [login](getting-started.md#log-in). Pass the request as a JSON file or

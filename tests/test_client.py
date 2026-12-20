@@ -324,7 +324,7 @@ class TestCLI:
         class Fake:
             def trigger_model_run(self, params, *, dry_run=False):
                 seen.append((params, dry_run))
-                return {"dry_run": True, "valid": True, "config_checked": True, "warnings": []}
+                return {"dry_run": True, "config_checked": True, "warnings": []}
 
         monkeypatch.setattr(cli, "_api", lambda args: Fake())
         params = {"model_image": "ghcr.io/test/model", "input_data_files": [], "config": {}}
@@ -332,6 +332,22 @@ class TestCLI:
         cli.main()
         assert seen == [(params, True)]
         assert json.loads(capsys.readouterr().out)["dry_run"] is True
+
+    def test_run_start_dry_run_fails_when_config_was_not_checked(self, monkeypatch, capsys):
+        from client_cli import main as cli
+
+        class Fake:
+            def trigger_model_run(self, params, *, dry_run=False):
+                return {"dry_run": True, "config_checked": False, "warnings": ["No schema available."]}
+
+        monkeypatch.setattr(cli, "_api", lambda args: Fake())
+        monkeypatch.setattr(sys, "argv", ["episerve", "run", "start", '{}', "--dry-run"])
+        with pytest.raises(SystemExit) as exc:
+            cli.main()
+        output = capsys.readouterr()
+        assert exc.value.code == 1
+        assert "No schema available" in output.err and "not checked" in output.err
+        assert "No errors found" not in output.err
 
     def test_trigger_from_file(self, tmp_path):
         params_file = tmp_path / "params.json"

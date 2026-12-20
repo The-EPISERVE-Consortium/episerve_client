@@ -344,7 +344,12 @@ def cmd_run_start(args):
         sys.exit(1)
     _out(result, args.raw)
     if args.dry_run:
-        _verdict(result, True)
+        for warning in result.get("warnings", []):
+            print(f"Warning: {warning}", file=sys.stderr)
+        if result.get("config_checked") is not True:
+            print("Model parameters were not checked; no run was started.", file=sys.stderr)
+            sys.exit(1)
+        print("Model parameters passed validation; no run was started.", file=sys.stderr)
 
 
 def cmd_check_config(args):
