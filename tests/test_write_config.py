@@ -389,3 +389,76 @@ def _all(parser, path=()):
             for name, sub in action.choices.items():
                 yield (*path, name), sub
                 yield from _all(sub, (*path, name))
+
+
+class TestReviewFindings:
+    @pytest.mark.parametrize("name", ["config.json", "Config.JSON", "..", ".", "a\\b"])
+    def test_reserved_and_unsafe_file_names_are_refused(self, name):
+        with pytest.raises(wc.WriteConfigError):
+            wc.parse_input_option(f"{name}={DOIP}")
+
+    def test_reserved_name_is_refused_in_a_spec_and_when_prompted(self, capsys):
+        with pytest.raises(wc.WriteConfigError, match="reserved"):
+            wc.read_spec({"input_data_files": [[DOIP, "config.json"]], "config": {}})
+        answers = Answers(DOIP, "config.json", DOIP, "input.parquet", "", "n")
+        files, sql = wc.prompt_inputs(FakeApi(), None, None, reader=answers)
+        assert files == [[DOIP, "input.parquet"]] and sql is None
+        assert "reserved" in capsys.readouterr().err
+
+    def test_option_path_refuses_the_reserved_name(self, monkeypatch, tmp_path, capsys):
+        run(monkeypatch, ["--model", "Q9", "--input", f"config.json={DOIP}", "--config", "{}",
+                          "-o", str(tmp_path / "p.json")])
+        with pytest.raises(SystemExit):
+            cli.main()
+        assert "reserved" in capsys.readouterr().err and not (tmp_path / "p.json").exists()
+
+    def test_an_address_on_another_host_than_the_configured_doip_server_is_refused(self):
+        files = [["https://other.example/doip/retrieve/Q1/f.parquet", "input.parquet"]]
+        with pytest.raises(wc.WriteConfigError, match="ignores the host"):
+            wc.check_hosts(files, "https://doip.test")
+        assert wc.check_hosts([["https://doip.test/doip/retrieve/Q1/f.parquet", "i"]], "https://doip.test/")
+        assert wc.check_hosts([["lakefs://r/b/p", "i"]], "https://doip.test") == []
+
+    def test_cli_refuses_a_foreign_host_and_notes_the_runner_behaviour(self, monkeypatch, tmp_path, capsys):
+        argv = ["--model", "Q9", "--config", '{"prediction_length": 1}']
+        run(monkeypatch, [*argv, "--input", "i=https://other.example/doip/retrieve/Q1/f", "-o", str(tmp_path / "a")])
+        monkeypatch.setenv("EPISERVE_DOIP_URL", "https://doip.test")
+        with pytest.raises(SystemExit):
+            cli.main()
+        assert "ignores the host" in capsys.readouterr().err
+        run(monkeypatch, [*argv, "--input", "i=https://doip.test/doip/retrieve/Q1/f", "-o", str(tmp_path / "b")])
+        monkeypatch.setenv("EPISERVE_DOIP_URL", "https://doip.test")
+        cli.main()
+        assert "not used" in capsys.readouterr().err
+
+    def test_from_spec_needs_no_config_when_the_spec_has_one(self, monkeypatch, tmp_path):
+        spec = tmp_path / "spec.json"
+        spec.write_text(json.dumps({"input_data_files": [[DOIP, "input.parquet"]],
+                                    "config": {"prediction_length": 4}}))
+        out = tmp_path / "p.json"
+        api = run(monkeypatch, ["--model", "Q9", "--from-spec", str(spec), "-o", str(out)])
+        cli.main()
+        assert read(out)["config"] == {"prediction_length": 4}
+        assert api.checked == [("Q9", {"prediction_length": 4})]
+
+    def test_from_spec_without_any_config_still_needs_one(self, monkeypatch, tmp_path, capsys):
+        spec = tmp_path / "spec.json"
+        spec.write_text(json.dumps({"input_data_files": [[DOIP, "input.parquet"]]}))
+        run(monkeypatch, ["--model", "Q9", "--from-spec", str(spec), "-o", str(tmp_path / "p.json")])
+        with pytest.raises(SystemExit):
+            cli.main()
+        assert "--config" in capsys.readouterr().err
+
+    def test_valid_null_does_not_claim_the_config_was_checked(self, monkeypatch, tmp_path, capsys):
+        run(monkeypatch, ["--model", "Q9", "--input", f"i={DOIP}", "--config", "{}", "-o", str(tmp_path / "p.json")],
+            api=FakeApi(check={"valid": None, "problems": [], "config": {}}))
+        cli.main()
+        err = capsys.readouterr().err
+        assert "NOT checked" in err and "Checked: the config" not in err
+        assert "Not checked: the config" in err
+
+    def test_a_checked_config_says_so(self, monkeypatch, tmp_path, capsys):
+        run(monkeypatch, ["--model", "Q9", "--input", f"i={DOIP}", "--config", '{"prediction_length": 1}',
+                          "-o", str(tmp_path / "p.json")])
+        cli.main()
+        assert "Checked: the config against the model card" in capsys.readouterr().err

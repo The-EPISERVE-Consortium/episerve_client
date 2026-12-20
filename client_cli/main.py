@@ -268,8 +268,10 @@ def _write_config(args, wc) -> None:
     if args.sql and not args.input:
         raise wc.WriteConfigError("--sql needs --input: each query belongs to the file of an --input")
     interactive = wc.is_interactive()
+    spec_has_config = bool(spec and spec["config"])
     missing = [opt for opt, absent in (("--model", not args.model), ("--input", not args.input and not spec),
-                                       ("--config", user_config is None and not interactive)) if absent]
+                                       ("--config", user_config is None and not interactive
+                                        and not spec_has_config)) if absent]
     if missing and not interactive:
         raise wc.WriteConfigError("missing " + ", ".join(missing) + " (no terminal, so nothing can be asked)")
 
@@ -291,10 +293,12 @@ def _write_config(args, wc) -> None:
 
     spec_config = spec["config"] if spec else {}
     if user_config is None:
-        user_config = wc.parameter_prompts(model.get("parameters"), skip=set(spec_config))
+        user_config = (wc.parameter_prompts(model.get("parameters"), skip=set(spec_config))
+                       if interactive else {})
     config = wc.merge_config(spec_config, user_config)
 
-    warnings = wc.check_config(api, model, config)
+    notes = wc.check_hosts(input_files, doip_url)
+    warnings, checked = wc.check_config(api, model, config)
     if args.model_digest:
         warnings.append("--model-digest pins the image, but the config was checked against the current model card")
     request = wc.build_request(model, input_files, sql, config, model_tag=args.model_tag, model_digest=args.model_digest)
@@ -306,8 +310,13 @@ def _write_config(args, wc) -> None:
     if unpinned:
         wc.say("Not pinned in this file: " + ", ".join(unpinned) + ". The runner tries to pin the current version "
                "when the run starts; that can fail, so the file alone does not make the run reproducible.")
-    wc.say("Checked: the config against the model card. Not checked: that the input files have the columns and "
-           "format the model expects.")
+    for text in notes:
+        wc.say(f"Note: {text}")
+    if checked:
+        wc.say("Checked: the config against the model card. Not checked: that the input files have the columns "
+               "and format the model expects.")
+    else:
+        wc.say("Not checked: the config (the model card declares no parameters) and the input files.")
     if interactive and warnings and not wc.ask_yes_no("Save anyway?", False):
         raise wc.WriteConfigError("cancelled; nothing was written")
     wc.write_request(request, args.output, force=args.force)

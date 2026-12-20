@@ -23,14 +23,25 @@ class WriteConfigError(Exception):
 
 # --- options -------------------------------------------------------------------------------------
 
+RESERVED_NAMES = {"config.json"}
+
+
+def check_file_name(name: str, what: str = "--input") -> None:
+    """The name an input gets in the model's input folder, which also holds the model's config.json."""
+    if not name or name in (".", "..") or "/" in name or "\\" in name or "=" in name or "\0" in name:
+        raise WriteConfigError(f"{what}: '{name}' is not a plain file name")
+    if name.lower() in RESERVED_NAMES:
+        raise WriteConfigError(f"{what}: '{name}' is reserved: the model's own settings are stored under that "
+                               "name in the same folder, so an input must not use it")
+
+
 def parse_input_option(raw: str) -> tuple[str, str]:
     """``<file name>=<URI>`` -> (file name, URI). The name is everything before the first ``=``."""
     name, sep, uri = raw.partition("=")
     if not sep or not name:
         raise WriteConfigError(f"--input '{raw}': expected <file name>=<URI>, e.g. input.parquet=https://...")
-    if "/" in name:
-        raise WriteConfigError(f"--input '{raw}': the file name may not contain '/'")
-    check_uri(uri, f"--input '{raw}'")
+    check_file_name(name, f"--input '{raw[:60]}'")
+    check_uri(uri, f"--input '{raw[:60]}'")
     return name, uri
 
 
@@ -45,6 +56,29 @@ def check_uri(uri: str, what: str = "input") -> None:
                                    "lakefs:// URIs are supported")
     else:
         raise WriteConfigError(f"{what}: '{uri}' is neither a DOIP retrieve URL nor a lakefs:// URI")
+
+
+def check_hosts(input_files: list[list[str]], doip_url: str | None) -> list[str]:
+    """The model runner reads a DOIP address by its QID and file name from the platform's own storage and
+    ignores the host. An address on another host than the configured DOIP server would therefore be
+    verified here on one server and read from another by the run: refuse it. Returns notes to show."""
+    from urllib.parse import urlsplit
+
+    notes = []
+    wanted = urlsplit(doip_url).netloc.lower() if doip_url else None
+    for uri, name in input_files:
+        if not uri.startswith(("http://", "https://")):
+            continue
+        host = urlsplit(uri).netloc.lower()
+        if wanted and host != wanted:
+            raise WriteConfigError(
+                f"input '{name}' is on {host}, but the configured DOIP server is {wanted}. The model runner "
+                "ignores the host and reads the QID and file from the platform's own storage, so the address "
+                "must be on the configured server, or set --doip-url / EPISERVE_DOIP_URL to its server")
+    if any(u.startswith(("http://", "https://")) for u, _ in input_files):
+        notes.append("DOIP inputs are read by the model runner from the platform's own storage by QID and file "
+                     "name; the host in the address is not used")
+    return notes
 
 
 def parse_inputs(options: list[str]) -> list[list[str]]:
@@ -111,8 +145,9 @@ def read_spec(spec: object) -> dict:
             or not all(isinstance(f, list) and len(f) == 2 and all(isinstance(x, str) and x for x in f)
                        for f in files)):
         raise WriteConfigError("--from-spec: 'input_data_files' must be a list of [URI, file name] pairs")
-    for uri, _ in files:
+    for uri, name in files:
         check_uri(uri, "--from-spec input")
+        check_file_name(name, "--from-spec input")
     sql = spec.get("data_transformation_sql", [])
     if not isinstance(sql, list) or not all(isinstance(q, str) for q in sql) or len(sql) > len(files):
         raise WriteConfigError("--from-spec: 'data_transformation_sql' must be a list of strings, "
@@ -151,8 +186,8 @@ def build_request(model: dict, input_files: list[list[str]], sql: list[str] | No
 
 # --- validation ----------------------------------------------------------------------------------
 
-def check_config(api, model: dict, config: dict) -> list[str]:
-    """Check ``config`` against the model card; returns the warnings to show.
+def check_config(api, model: dict, config: dict) -> tuple[list[str], bool]:
+    """Check ``config`` against the model card; returns (warnings to show, whether it was checked).
 
     Raises WriteConfigError for an invalid config or a failed check. ``valid: null`` (the card
     declares no parameters) is not a success: the file may be written, with a warning.
@@ -169,8 +204,8 @@ def check_config(api, model: dict, config: dict) -> list[str]:
         raise WriteConfigError("the config does not match the model card:\n  - "
                                + "\n  - ".join(result.get("problems") or ["(no detail)"]))
     if valid is None:
-        return ["the model card declares no parameters, so the config was NOT checked"]
-    return []
+        return ["the model card declares no parameters, so the config was NOT checked"], False
+    return [], True
 
 
 # --- output --------------------------------------------------------------------------------------
@@ -332,8 +367,13 @@ def prompt_inputs(api, doip, doip_url: str | None, *, reader=None) -> tuple[list
             say(f"  {exc}")
             continue
         name = ask("  file name the model expects", DEFAULT_INPUT_NAME, reader=reader)
-        if "/" in name or "=" in name or any(name == n for _, n in files):
-            say("  the file name must be unique and may not contain '/' or '='")
+        try:
+            check_file_name(name, "  file name")
+        except WriteConfigError as exc:
+            say(f"  {exc}")
+            continue
+        if any(name == n for _, n in files):
+            say("  the file name is already used by another input")
             continue
         query = ask("  optional DuckDB query on the table df (empty: none)", reader=reader)
         files.append([uri, name])
