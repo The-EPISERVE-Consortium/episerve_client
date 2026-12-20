@@ -59,7 +59,7 @@ def read(path):
 
 class TestOptions:
     def test_input_parsing_keeps_version_in_the_uri(self):
-        assert wc.parse_input_option(f"input.parquet={DOIP}?version=abc") == ("input.parquet", DOIP + "?version=abc")
+        assert wc.parse_input_option(f"input.parquet={DOIP}?version=abc1234") == ("input.parquet", DOIP + "?version=abc1234")
 
     @pytest.mark.parametrize("raw", ["nofilename", "=https://x/doip/retrieve/Q1/f", "a/b=lakefs://r/b/p",
                                      "x=ftp://nope", "x=https://example.org/file", "x=lakefs://repo"])
@@ -209,7 +209,7 @@ class TestNonInteractive:
 
 
 class TestFromSpec:
-    SPEC = {"benchmark_id": 3, "input_data_files": [[DOIP + "?version=abc", "input.parquet"]],
+    SPEC = {"benchmark_id": 3, "input_data_files": [[DOIP + "?version=abc1234", "input.parquet"]],
             "data_transformation_sql": ["SELECT * FROM df"], "config": {"prediction_length": 4, "prediction_offset": 0}}
 
     def spec_file(self, tmp_path, spec=None):
@@ -456,9 +456,40 @@ class TestReviewFindings:
 
     @pytest.mark.parametrize("path", ["my%20file.parquet", "my file.parquet", "a#b.parquet"])
     def test_addresses_the_runner_would_read_under_another_name_are_refused(self, path):
-        with pytest.raises(wc.WriteConfigError, match="as written"):
+        with pytest.raises(wc.WriteConfigError):
             wc.parse_input_option(f"i=https://doip.test/doip/retrieve/Q1/{path}")
-        wc.parse_input_option("i=https://doip.test/doip/retrieve/Q1/sub/a-b_c.1.parquet?version=abc")
+        wc.parse_input_option("i=https://doip.test/doip/retrieve/Q1/sub/a-b_c.1.parquet?version=abc1234")
+
+    @pytest.mark.parametrize("uri", [
+        "https://doip.test/doip/retrieve/Q1",                     # no component
+        "https://doip.test/doip/retrieve/Q1/",                    # empty component
+        "https://doip.test/doip/retrieve/Q1/a//b.parquet",        # empty path part
+        "https://doip.test/doip/retrieve/Q1/../b.parquet",        # relative part
+        "https://doip.test/doip/retrieve/notaqid/f.parquet",      # not a QID
+        "https://doip.test/doip/retrieve/Q1/f.parquet?foo=bar",   # unsupported query
+        "https://doip.test/doip/retrieve/Q1/f.parquet?version=",  # empty version
+        "https://doip.test/doip/retrieve/Q1/f.parquet?version=zz1&x=1",
+        "https:///doip/retrieve/Q1/f.parquet",                    # no host
+        "lakefs://repo//file.parquet",                            # no branch
+        "lakefs://repo/main/",                                    # no path
+        "lakefs://repo/main",                                     # no path at all
+        "lakefs:///main/f.parquet",                               # no repository
+        "lakefs://repo/main/a//b",                                # empty part
+        "lakefs://repo/main/f.parquet?foo=bar",                   # unsupported query
+    ])
+    def test_malformed_input_addresses_are_refused(self, uri):
+        with pytest.raises(wc.WriteConfigError):
+            wc.check_uri(uri)
+
+    @pytest.mark.parametrize("uri", [
+        "https://doip.test/doip/retrieve/Q1792274309877/input.parquet",
+        "https://doip.test/doip/retrieve/q1/sub/dir/f.parquet?version=" + "a" * 64,
+        "http://localhost:3568/doip/retrieve/Q1/f.parquet",
+        "lakefs://data-processed/main/00/00/01/Q1/components/f.parquet",
+        "lakefs://data-processed/main/x/f.parquet?version=abcdef1",
+    ])
+    def test_well_formed_input_addresses_are_accepted(self, uri):
+        wc.check_uri(uri)
 
     def test_a_component_name_that_needs_encoding_is_refused_in_the_wizard(self):
         doip = MagicMock()

@@ -7,6 +7,7 @@ with mocked clients; ``cmd_run_write_config`` in ``main.py`` wires them to the r
 
 import json
 import os
+import re
 import sys
 from pathlib import Path
 from urllib.parse import quote
@@ -45,21 +46,60 @@ def parse_input_option(raw: str) -> tuple[str, str]:
     return name, uri
 
 
+_VERSION = re.compile(r"[0-9a-fA-F]{7,64}")
+_QID = re.compile(r"[Qq][0-9]+")
+
+
+def _split_query(uri: str, what: str) -> tuple[str, str | None]:
+    """The address without its query, and the commit of ``?version=<commit>``. That is the only query the
+    model runner understands; any other query would end up inside the file path it looks up."""
+    base, sep, query = uri.partition("?")
+    if not sep:
+        return base, None
+    if not query.startswith("version=") or not _VERSION.fullmatch(query[len("version="):]):
+        raise WriteConfigError(f"{what}: the only supported query is ?version=<commit> (7 to 64 hex digits), "
+                               f"not '?{query[:40]}'")
+    return base, query[len("version="):]
+
+
+def _check_path(parts: list[str], what: str, label: str) -> None:
+    if not parts or any(not p or p in (".", "..") for p in parts):
+        raise WriteConfigError(f"{what}: the {label} is missing or has an empty or relative part")
+    if any("#" in p or any(c.isspace() or ord(c) < 32 for c in p) for p in parts):
+        raise WriteConfigError(f"{what}: the {label} contains '#', spaces or control characters")
+
+
 def check_uri(uri: str, what: str = "input") -> None:
-    """Accept the two forms the first version supports: a DOIP retrieve URL and a lakefs:// URI."""
+    """Accept the two forms the first version supports and check what the runner will need from them.
+
+    * ``lakefs://<repo>/<branch>/<path>`` with an optional ``?version=<commit>``
+    * ``http(s)://<host>/doip/retrieve/<QID>/<file path>`` with an optional ``?version=<commit>``
+      (the runner uses the file path as written, so it may not contain ``%`` either)
+    """
     if uri.startswith("lakefs://"):
-        if uri[len("lakefs://"):].count("/") < 2:
+        base, _ = _split_query(uri, what)
+        parts = base[len("lakefs://"):].split("/")
+        if len(parts) < 3:
             raise WriteConfigError(f"{what}: a lakefs:// URI needs the form lakefs://<repo>/<branch>/<path>")
+        _check_path(parts[:2], what, "repository and branch")
+        _check_path(parts[2:], what, "file path")
     elif uri.startswith(("http://", "https://")):
-        if "/doip/retrieve/" not in uri:
+        base, _ = _split_query(uri, what)
+        _, _, rest = base.partition("://")
+        host, _, path = rest.partition("/")
+        marker = "doip/retrieve/"
+        if not host or marker not in path:
             raise WriteConfigError(f"{what}: only DOIP retrieve URLs (…/doip/retrieve/<QID>/<file>) and "
                                    "lakefs:// URIs are supported")
-        path = uri.split("?", 1)[0]
-        if "%" in path or any(c.isspace() or ord(c) < 32 for c in path) or "#" in path:
+        tail = path.split(marker, 1)[1].split("/")
+        if not _QID.fullmatch(tail[0]):
+            raise WriteConfigError(f"{what}: the object id after /doip/retrieve/ must be a QID like Q1792274309877")
+        _check_path(tail[1:], what, "file name")
+        if "%" in "/".join(tail[1:]):
             raise WriteConfigError(
-                f"{what}: the address contains encoded or special characters (%, spaces, #). The model runner "
-                "uses the file path of a DOIP address as written, without decoding it, so such a file would be "
-                "looked up under another name. Only plain file names work")
+                f"{what}: the address contains an encoded character (%). The model runner uses the file path of a "
+                "DOIP address as written, without decoding it, so such a file would be looked up under another "
+                "name. Only plain file names work")
     else:
         raise WriteConfigError(f"{what}: '{uri}' is neither a DOIP retrieve URL nor a lakefs:// URI")
 
