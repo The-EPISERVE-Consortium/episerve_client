@@ -90,7 +90,7 @@ DOIP server (`EPISERVE_DOIP_URL`); an address given with `--input` does not.
 An input address is checked before anything is written: a DOIP address needs a QID (in capital letters) and a file path
 (`https://<host>/doip/retrieve/<QID>/<file>`), a `lakefs://` address needs repository, branch and path
 (`lakefs://<repo>/<branch>/<path>`), none of the parts may be empty, and the only supported query is
-`?version=<commit>`.
+`?version=<commit>` (lowercase hexadecimal; uppercase commit ids are not found).
 
 An input file may not be called `config.json`: the model's own settings are stored under that name in
 the same folder. A DOIP address is read by the model runner by its QID and file name from the platform's own storage,

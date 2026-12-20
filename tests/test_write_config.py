@@ -470,6 +470,8 @@ class TestReviewFindings:
         "https://doip.test/doip/retrieve/q1792274309877/f.parquet",  # lowercase q: the runner keeps it as written
         "https://doip.test/doip/retrieve/Q1/f.parquet?foo=bar",   # unsupported query
         "https://doip.test/doip/retrieve/Q1/f.parquet?version=",  # empty version
+        "https://doip.test/doip/retrieve/Q1/f.parquet?version=ABCDEF1",  # commit ids are lowercase
+        "lakefs://repo/main/f.parquet?version=ABCDEF1234",
         "https://doip.test/doip/retrieve/Q1/f.parquet?version=zz1&x=1",
         "https:///doip/retrieve/Q1/f.parquet",                    # no host
         "https://doip.test/xdoip/retrieve/Q1/f.parquet",          # not the /doip/retrieve/ boundary

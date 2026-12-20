@@ -46,7 +46,7 @@ def parse_input_option(raw: str) -> tuple[str, str]:
     return name, uri
 
 
-_VERSION = re.compile(r"[0-9a-fA-F]{7,64}")
+_VERSION = re.compile(r"[0-9a-f]{7,64}")
 _QID = re.compile(r"Q[0-9]+")
 _DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 
@@ -58,7 +58,7 @@ def _split_query(uri: str, what: str) -> tuple[str, str | None]:
     if not sep:
         return base, None
     if not query.startswith("version=") or not _VERSION.fullmatch(query[len("version="):]):
-        raise WriteConfigError(f"{what}: the only supported query is ?version=<commit> (7 to 64 hex digits), "
+        raise WriteConfigError(f"{what}: the only supported query is ?version=<commit> (7 to 64 lowercase hex digits; commit ids are case-sensitive), "
                                f"not '?{query[:40]}'")
     return base, query[len("version="):]
 
