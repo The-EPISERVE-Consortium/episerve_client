@@ -85,13 +85,13 @@ def check_uri(uri: str, what: str = "input") -> None:
         _check_path(parts[2:], what, "file path")
     elif uri.startswith(("http://", "https://")):
         base, _ = _split_query(uri, what)
-        _, _, rest = base.partition("://")
-        host, _, path = rest.partition("/")
-        marker = "doip/retrieve/"
-        if not host or marker not in path:
+        # the runner matches ".*/doip/retrieve/<id>/<path>", so the last "/doip/retrieve/" splits the address
+        head, marker, rest = base.rpartition("/doip/retrieve/")
+        host = head.partition("://")[2].partition("/")[0]
+        if not host or not marker:
             raise WriteConfigError(f"{what}: only DOIP retrieve URLs (…/doip/retrieve/<QID>/<file>) and "
                                    "lakefs:// URIs are supported")
-        tail = path.split(marker, 1)[1].split("/")
+        tail = rest.split("/")
         if not _QID.fullmatch(tail[0]):
             raise WriteConfigError(f"{what}: the object id after /doip/retrieve/ must be a QID like Q1792274309877")
         _check_path(tail[1:], what, "file name")

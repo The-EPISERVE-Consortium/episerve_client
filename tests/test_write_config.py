@@ -470,6 +470,9 @@ class TestReviewFindings:
         "https://doip.test/doip/retrieve/Q1/f.parquet?version=",  # empty version
         "https://doip.test/doip/retrieve/Q1/f.parquet?version=zz1&x=1",
         "https:///doip/retrieve/Q1/f.parquet",                    # no host
+        "https://doip.test/xdoip/retrieve/Q1/f.parquet",          # not the /doip/retrieve/ boundary
+        "https://doip.test/doip/retrievex/Q1/f.parquet",
+        "https://doip.test/doip/retrieve/Q1/f.parquet/doip/retrieve/",  # nothing after the last boundary
         "lakefs://repo//file.parquet",                            # no branch
         "lakefs://repo/main/",                                    # no path
         "lakefs://repo/main",                                     # no path at all
@@ -485,6 +488,7 @@ class TestReviewFindings:
         "https://doip.test/doip/retrieve/Q1792274309877/input.parquet",
         "https://doip.test/doip/retrieve/q1/sub/dir/f.parquet?version=" + "a" * 64,
         "http://localhost:3568/doip/retrieve/Q1/f.parquet",
+        "https://doip.test/gateway/doip/retrieve/Q1/f.parquet",
         "lakefs://data-processed/main/00/00/01/Q1/components/f.parquet",
         "lakefs://data-processed/main/x/f.parquet?version=abcdef1",
     ])
