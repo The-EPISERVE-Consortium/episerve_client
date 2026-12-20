@@ -47,7 +47,9 @@ class EpiserveClient:
     def get_run(self, run_id: str) -> dict:
         return self.api.get_run(run_id)
 
-    def trigger_model_run(self, params: dict) -> dict:
+    def trigger_model_run(self, params: dict, *, dry_run: bool = False) -> dict:
+        if dry_run:
+            return self.api.trigger_model_run(params, dry_run=True)
         return self.api.trigger_model_run(params)
 
     def check_model_config(self, model: str, config: dict) -> dict:

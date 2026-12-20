@@ -334,7 +334,17 @@ def _write_config(args, wc) -> None:
 
 
 def cmd_run_start(args):
-    _out(_api(args).trigger_model_run(_load_json(args.params)), args.raw)
+    params = _load_json(args.params)
+    client = _api(args)
+    try:
+        result = (client.trigger_model_run(params, dry_run=True) if args.dry_run
+                  else client.trigger_model_run(params))
+    except ValueError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        sys.exit(1)
+    _out(result, args.raw)
+    if args.dry_run:
+        _verdict(result, True)
 
 
 def cmd_check_config(args):
@@ -888,11 +898,13 @@ def _build_parser() -> argparse.ArgumentParser:
     run_sub = _subcommands(run_p, "run_command")
     run_p.set_defaults(_run_parser=run_p)
     run_start_p = _command(
-        run_sub, "start", "Start a model run via the API", usage="run start <params>",
+        run_sub, "start", "Start a model run via the API", usage="run start <params> [--dry-run]",
         description="Start a real model run: it consumes cluster resources. <params> is the path of a JSON\n"
                     "file or an inline JSON string. Returns at once with a run_id. That is the id of the\n"
                     "submitted workflow, not the QID of the run in the catalog; the QID exists once the\n"
-                    "run is registered, and 'run show' takes the QID.",
+                    "run is registered, and 'run show' takes the QID. --dry-run checks request fields and\n"
+                    "the run permission and model configuration without submitting; it does not check inputs or execute\n"
+                    "the model. Invalid or unchecked requests exit non-zero.",
         notes="JSON fields:\n"
               "  model_image             docker image, e.g. ghcr.io/the-episerve-consortium/model__prediction__...\n"
               "  model_tag               image tag (default latest)\n"
@@ -906,6 +918,7 @@ def _build_parser() -> argparse.ArgumentParser:
                  "episerve benchmark run-spec Q1792274309877   # a ready-made start for a benchmark run",
     )
     run_start_p.add_argument("params", metavar="<params>", help="path to a JSON file, or an inline JSON string")
+    run_start_p.add_argument("--dry-run", action="store_true", help="check request and model parameters without starting a run")
     run_wc_p = _command(
         run_sub, "write-config", "Prepare the request for 'run start' (nothing is started)",
         usage="run write-config --output <file> [--model M] [--input NAME=URI ...] [--config JSON]",

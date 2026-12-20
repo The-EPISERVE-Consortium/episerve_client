@@ -108,6 +108,18 @@ files have the columns and the format the model expects. An address without `?ve
 pinned in the file; the model runner then tries to pin the current version when the run starts,
 which can fail, so a saved file does not by itself make a run reproducible.
 
+Before starting a run, you can check its request without submitting it:
+
+```bash
+episerve run start params.json --dry-run
+```
+
+The API checks the request, your permission to start runs and, where available, model parameters
+against the current model card. It reports whether the parameters were checked; an unknown model,
+a missing schema or a digest-pinned image leaves them unchecked. A login with run permission is
+required. The dry run does not check input availability, whether the data fits the model, the image
+or execution. A successful check does not guarantee that a run will succeed.
+
 Starting a run needs a [login](getting-started.md#log-in). Pass the request as a JSON file or
 as inline JSON:
 

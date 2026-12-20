@@ -59,8 +59,16 @@ class EpiserveApiClient:
         r.raise_for_status()
         return r.json()
 
-    def trigger_model_run(self, params: dict) -> dict:
-        r = self._http.post("/model-runs", json=params)
+    def trigger_model_run(self, params: dict, *, dry_run: bool = False) -> dict:
+        if dry_run:
+            schema = self._get("/openapi.json")
+            operation = schema.get("paths", {}).get("/model-runs", {}).get("post", {})
+            if not any(p.get("name") == "dry_run" and p.get("in") == "query"
+                       for p in operation.get("parameters", []) if isinstance(p, dict)):
+                raise ValueError("The connected API does not advertise model-run dry-run support; "
+                                 "no request was submitted.")
+        options = {"params": {"dry_run": "true"}} if dry_run else {}
+        r = self._http.post("/model-runs", json=params, **options)
         r.raise_for_status()
         return r.json()
 

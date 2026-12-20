@@ -54,6 +54,25 @@ class TestEpiserveApiClient:
             result = client.trigger_model_run({"model_image": "ghcr.io/test", "input_path": "lakefs://x", "config": {}})
         assert result["status"] == "SCHEDULED"
 
+    def test_trigger_model_run_dry_run_uses_api_query_parameter(self):
+        client = EpiserveApiClient("https://your-api-server")
+        response = MagicMock()
+        response.json.return_value = {"dry_run": True, "valid": True}
+        schema = {"paths": {"/model-runs": {"post": {"parameters": [{"name": "dry_run", "in": "query"}]}}}}
+        with patch.object(client, "_get", return_value=schema), \
+                patch.object(client._http, "post", return_value=response) as post:
+            client.trigger_model_run({"model_image": "model"}, dry_run=True)
+        post.assert_called_once_with("/model-runs", json={"model_image": "model"},
+                                     params={"dry_run": "true"})
+
+    def test_dry_run_never_posts_to_an_older_api(self):
+        client = EpiserveApiClient("https://your-api-server")
+        with patch.object(client, "_get", return_value={"paths": {}}), \
+                patch.object(client._http, "post") as post:
+            with pytest.raises(ValueError, match="no request was submitted"):
+                client.trigger_model_run({"model_image": "model"}, dry_run=True)
+        post.assert_not_called()
+
 
 def _respond(payload=None, status=200):
     response = MagicMock()
@@ -296,6 +315,23 @@ class TestCLI:
         )
         assert result.returncode == 1
         assert "Error" in result.stderr
+
+    def test_run_start_dry_run_passes_flag_to_api(self, monkeypatch, capsys):
+        from client_cli import main as cli
+
+        seen = []
+
+        class Fake:
+            def trigger_model_run(self, params, *, dry_run=False):
+                seen.append((params, dry_run))
+                return {"dry_run": True, "valid": True, "config_checked": True, "warnings": []}
+
+        monkeypatch.setattr(cli, "_api", lambda args: Fake())
+        params = {"model_image": "ghcr.io/test/model", "input_data_files": [], "config": {}}
+        monkeypatch.setattr(sys, "argv", ["episerve", "run", "start", json.dumps(params), "--dry-run"])
+        cli.main()
+        assert seen == [(params, True)]
+        assert json.loads(capsys.readouterr().out)["dry_run"] is True
 
     def test_trigger_from_file(self, tmp_path):
         params_file = tmp_path / "params.json"
