@@ -47,7 +47,8 @@ def parse_input_option(raw: str) -> tuple[str, str]:
 
 
 _VERSION = re.compile(r"[0-9a-fA-F]{7,64}")
-_QID = re.compile(r"[Qq][0-9]+")
+_QID = re.compile(r"Q[0-9]+")
+_DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 
 
 def _split_query(uri: str, what: str) -> tuple[str, str | None]:
@@ -93,7 +94,7 @@ def check_uri(uri: str, what: str = "input") -> None:
                                    "lakefs:// URIs are supported")
         tail = rest.split("/")
         if not _QID.fullmatch(tail[0]):
-            raise WriteConfigError(f"{what}: the object id after /doip/retrieve/ must be a QID like Q1792274309877")
+            raise WriteConfigError(f"{what}: the object id after /doip/retrieve/ must be a QID in capital letters, like Q1792274309877 (the runner builds its storage path from the id as written)")
         _check_path(tail[1:], what, "file name")
         if "%" in "/".join(tail[1:]):
             raise WriteConfigError(
@@ -212,9 +213,14 @@ def read_spec(spec: object) -> dict:
             or not all(isinstance(f, list) and len(f) == 2 and all(isinstance(x, str) and x for x in f)
                        for f in files)):
         raise WriteConfigError("--from-spec: 'input_data_files' must be a list of [URI, file name] pairs")
+    seen = set()
     for uri, name in files:
         check_uri(uri, "--from-spec input")
         check_file_name(name, "--from-spec input")
+        if name in seen:
+            raise WriteConfigError(f"--from-spec: the file name '{name}' is used by two inputs; the second would "
+                                   "overwrite the first in the model's input folder")
+        seen.add(name)
     sql = spec.get("data_transformation_sql", [])
     if not isinstance(sql, list) or not all(isinstance(q, str) for q in sql) or len(sql) > len(files):
         raise WriteConfigError("--from-spec: 'data_transformation_sql' must be a list of strings, "
@@ -233,6 +239,13 @@ def merge_config(spec_config: dict, user_config: dict) -> dict:
                 f"--config sets {key}={json.dumps(value)}, but the spec fixes {key}={json.dumps(spec_config[key])}. "
                 "Remove it from --config, or make a benchmark with the value you want")
     return {**spec_config, **user_config}
+
+
+def check_digest(digest: str) -> None:
+    """``POST /model-runs`` accepts ``sha256:`` and 64 lowercase hex digits and refuses anything else."""
+    if not _DIGEST.fullmatch(digest):
+        raise WriteConfigError(f"--model-digest '{digest[:30]}': expected sha256: followed by 64 lowercase "
+                               "hexadecimal digits")
 
 
 def build_request(model: dict, input_files: list[list[str]], sql: list[str] | None, config: dict, *,

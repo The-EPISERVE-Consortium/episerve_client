@@ -230,6 +230,12 @@ def _load_json(raw: str):
     try:
         with open(raw) as f:
             return json.load(f)
+    except json.JSONDecodeError as exc:
+        print(f"Error: the file '{raw}' is not valid JSON: {exc}", file=sys.stderr)
+        sys.exit(1)
+    except UnicodeDecodeError:
+        print(f"Error: the file '{raw}' is not a text file in UTF-8.", file=sys.stderr)
+        sys.exit(1)
     except (FileNotFoundError, IsADirectoryError, OSError):
         try:
             return json.loads(raw)
@@ -254,6 +260,8 @@ def cmd_run_write_config(args):
 def _write_config(args, wc) -> None:
     if not args.output:
         raise wc.WriteConfigError("--output <file> is required ('-' writes to stdout)")
+    if args.model_digest:
+        wc.check_digest(args.model_digest)
     spec = None
     if args.from_spec:
         if args.input or args.sql:

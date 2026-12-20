@@ -87,7 +87,7 @@ Without a terminal, or when values are missing in a script, the command names th
 and stops instead of waiting for input. With a terminal it asks. Choosing a dataset file needs the
 DOIP server (`EPISERVE_DOIP_URL`); an address given with `--input` does not.
 
-An input address is checked before anything is written: a DOIP address needs a QID and a file path
+An input address is checked before anything is written: a DOIP address needs a QID (in capital letters) and a file path
 (`https://<host>/doip/retrieve/<QID>/<file>`), a `lakefs://` address needs repository, branch and path
 (`lakefs://<repo>/<branch>/<path>`), none of the parts may be empty, and the only supported query is
 `?version=<commit>`.

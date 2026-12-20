@@ -1,6 +1,7 @@
 """Tests for ``episerve run write-config``: no network, no run is started."""
 
 import json
+import subprocess
 import sys
 from unittest.mock import MagicMock
 
@@ -466,6 +467,7 @@ class TestReviewFindings:
         "https://doip.test/doip/retrieve/Q1/a//b.parquet",        # empty path part
         "https://doip.test/doip/retrieve/Q1/../b.parquet",        # relative part
         "https://doip.test/doip/retrieve/notaqid/f.parquet",      # not a QID
+        "https://doip.test/doip/retrieve/q1792274309877/f.parquet",  # lowercase q: the runner keeps it as written
         "https://doip.test/doip/retrieve/Q1/f.parquet?foo=bar",   # unsupported query
         "https://doip.test/doip/retrieve/Q1/f.parquet?version=",  # empty version
         "https://doip.test/doip/retrieve/Q1/f.parquet?version=zz1&x=1",
@@ -486,7 +488,7 @@ class TestReviewFindings:
 
     @pytest.mark.parametrize("uri", [
         "https://doip.test/doip/retrieve/Q1792274309877/input.parquet",
-        "https://doip.test/doip/retrieve/q1/sub/dir/f.parquet?version=" + "a" * 64,
+        "https://doip.test/doip/retrieve/Q1/sub/dir/f.parquet?version=" + "a" * 64,
         "http://localhost:3568/doip/retrieve/Q1/f.parquet",
         "https://doip.test/gateway/doip/retrieve/Q1/f.parquet",
         "lakefs://data-processed/main/00/00/01/Q1/components/f.parquet",
@@ -541,3 +543,45 @@ class TestReviewFindings:
                           "-o", str(tmp_path / "p.json")])
         cli.main()
         assert "Checked: the config against the model card" in capsys.readouterr().err
+
+
+class TestLastFindings:
+    def test_digest_is_validated_before_saving(self, monkeypatch, tmp_path, capsys):
+        for bad in ("invalid", "sha256:" + "A" * 64, "sha256:" + "a" * 63):
+            out = tmp_path / "p.json"
+            run(monkeypatch, ["--model", "Q9", "--input", f"i={DOIP}", "--config", "{}", "--model-digest", bad,
+                              "-o", str(out)])
+            with pytest.raises(SystemExit) as exc:
+                cli.main()
+            assert exc.value.code == 1 and not out.exists()
+            assert "sha256:" in capsys.readouterr().err
+        good = "sha256:" + "a" * 64
+        run(monkeypatch, ["--model", "Q9", "--input", f"i={DOIP}", "--config", '{"prediction_length": 1}',
+                          "--model-digest", good, "-o", str(tmp_path / "ok.json")])
+        cli.main()
+        assert read(tmp_path / "ok.json")["model_digest"] == good
+
+    def test_a_spec_with_two_inputs_of_the_same_name_is_refused(self):
+        with pytest.raises(wc.WriteConfigError, match="overwrite"):
+            wc.read_spec({"input_data_files": [[DOIP, "a.parquet"], [DOIP + "?version=abc1234", "a.parquet"]]})
+        wc.read_spec({"input_data_files": [[DOIP, "a.parquet"], [DOIP, "b.parquet"]]})
+
+    def test_malformed_json_in_an_existing_file_is_a_short_error(self, tmp_path, capsys):
+        bad = tmp_path / "bad.json"
+        bad.write_text("{not json")
+        with pytest.raises(SystemExit) as exc:
+            cli._load_json(str(bad))
+        assert exc.value.code == 1
+        err = capsys.readouterr().err
+        assert "not valid JSON" in err and "Traceback" not in err
+        binary = tmp_path / "bin.json"
+        binary.write_bytes(b"\xff\xfe\x00")
+        with pytest.raises(SystemExit):
+            cli._load_json(str(binary))
+
+    def test_the_cli_reports_a_broken_config_file_without_a_traceback(self, tmp_path):
+        bad = tmp_path / "c.json"
+        bad.write_text("{oops")
+        result = subprocess.run([sys.executable, "-m", "client_cli.main", "run", "start", str(bad)],
+                                capture_output=True, text=True)
+        assert result.returncode == 1 and "Traceback" not in result.stderr and "not valid JSON" in result.stderr
