@@ -268,10 +268,8 @@ def _write_config(args, wc) -> None:
     if args.sql and not args.input:
         raise wc.WriteConfigError("--sql needs --input: each query belongs to the file of an --input")
     interactive = wc.is_interactive()
-    spec_has_config = bool(spec and spec["config"])
     missing = [opt for opt, absent in (("--model", not args.model), ("--input", not args.input and not spec),
-                                       ("--config", user_config is None and not interactive
-                                        and not spec_has_config)) if absent]
+                                       ("--config", user_config is None and not interactive and not spec)) if absent]
     if missing and not interactive:
         raise wc.WriteConfigError("missing " + ", ".join(missing) + " (no terminal, so nothing can be asked)")
 
@@ -297,7 +295,7 @@ def _write_config(args, wc) -> None:
                        if interactive else {})
     config = wc.merge_config(spec_config, user_config)
 
-    notes = wc.check_hosts(input_files, doip_url)
+    notes = wc.check_hosts(input_files, wc.platform_doip_hosts(models, api.list_datasets()))
     warnings, checked = wc.check_config(api, model, config)
     if args.model_digest:
         warnings.append("--model-digest pins the image, but the config was checked against the current model card")

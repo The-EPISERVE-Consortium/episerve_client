@@ -58,26 +58,42 @@ def check_uri(uri: str, what: str = "input") -> None:
         raise WriteConfigError(f"{what}: '{uri}' is neither a DOIP retrieve URL nor a lakefs:// URI")
 
 
-def check_hosts(input_files: list[list[str]], doip_url: str | None) -> list[str]:
-    """The model runner reads a DOIP address by its QID and file name from the platform's own storage and
-    ignores the host. An address on another host than the configured DOIP server would therefore be
-    verified here on one server and read from another by the run: refuse it. Returns notes to show."""
+def platform_doip_hosts(*catalogs: list[dict]) -> set[str]:
+    """The DOIP hosts the platform itself advertises: the host of ``doip_url`` in its dataset and model
+    records. The API server that starts the run is the one that lists them, so this, and not the
+    client's own ``--doip-url`` setting, says which DOIP server belongs to the platform."""
+    from urllib.parse import urlsplit
+
+    return {urlsplit(item["doip_url"]).netloc.lower() for catalog in catalogs for item in catalog
+            if isinstance(item, dict) and item.get("doip_url")}
+
+
+def check_hosts(input_files: list[list[str]], platform_hosts: set[str]) -> list[str]:
+    """Refuse a DOIP address on a host the platform does not advertise; returns notes to show.
+
+    The model runner reads a DOIP address by its QID and file name from the platform's own storage and
+    ignores the host. An address on another host would be read, at run time, as a different file than
+    the one the address names. The client cannot see the runner's storage; the platform's advertised
+    host is the only evidence it has that an address belongs to it.
+    """
     from urllib.parse import urlsplit
 
     notes = []
-    wanted = urlsplit(doip_url).netloc.lower() if doip_url else None
-    for uri, name in input_files:
-        if not uri.startswith(("http://", "https://")):
-            continue
+    http_inputs = [(uri, name) for uri, name in input_files if uri.startswith(("http://", "https://"))]
+    for uri, name in http_inputs:
         host = urlsplit(uri).netloc.lower()
-        if wanted and host != wanted:
+        if platform_hosts and host not in platform_hosts:
             raise WriteConfigError(
-                f"input '{name}' is on {host}, but the configured DOIP server is {wanted}. The model runner "
-                "ignores the host and reads the QID and file from the platform's own storage, so the address "
-                "must be on the configured server, or set --doip-url / EPISERVE_DOIP_URL to its server")
-    if any(u.startswith(("http://", "https://")) for u, _ in input_files):
-        notes.append("DOIP inputs are read by the model runner from the platform's own storage by QID and file "
-                     "name; the host in the address is not used")
+                f"input '{name}' is on {host}, but the platform lists its datasets on "
+                f"{', '.join(sorted(platform_hosts))}. The model runner ignores the host of an address and reads "
+                "the QID and file from the platform's own storage, so an address on another host could be a "
+                "different file than the one it names")
+    if http_inputs:
+        if not platform_hosts:
+            notes.append("the platform lists no DOIP host, so it could not be checked that the input addresses "
+                         "belong to it")
+        notes.append("the model runner reads DOIP inputs by QID and file name from the platform's own storage; "
+                     "the host in the address is not used")
     return notes
 
 

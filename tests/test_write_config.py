@@ -412,24 +412,32 @@ class TestReviewFindings:
             cli.main()
         assert "reserved" in capsys.readouterr().err and not (tmp_path / "p.json").exists()
 
-    def test_an_address_on_another_host_than_the_configured_doip_server_is_refused(self):
+    def test_an_address_on_a_host_the_platform_does_not_list_is_refused(self):
         files = [["https://other.example/doip/retrieve/Q1/f.parquet", "input.parquet"]]
         with pytest.raises(wc.WriteConfigError, match="ignores the host"):
-            wc.check_hosts(files, "https://doip.test")
-        assert wc.check_hosts([["https://doip.test/doip/retrieve/Q1/f.parquet", "i"]], "https://doip.test/")
-        assert wc.check_hosts([["lakefs://r/b/p", "i"]], "https://doip.test") == []
+            wc.check_hosts(files, {"doip.test"})
+        assert wc.check_hosts([["https://doip.test/doip/retrieve/Q1/f.parquet", "i"]], {"doip.test"})
+        assert wc.check_hosts([["lakefs://r/b/p", "i"]], {"doip.test"}) == []
 
-    def test_cli_refuses_a_foreign_host_and_notes_the_runner_behaviour(self, monkeypatch, tmp_path, capsys):
+    def test_platform_hosts_come_from_the_records_not_from_doip_url_setting(self, monkeypatch, tmp_path, capsys):
+        assert wc.platform_doip_hosts([{"doip_url": "https://doip.test/doip/retrieve/Q1"}], [{}, {"doip_url": ""}]) \
+            == {"doip.test"}
+        monkeypatch.setattr(FakeApi, "list_datasets",
+                            lambda self: [{"qid": "Q1", "doip_url": "https://doip.test/doip/retrieve/Q1"}])
         argv = ["--model", "Q9", "--config", '{"prediction_length": 1}']
-        run(monkeypatch, [*argv, "--input", "i=https://other.example/doip/retrieve/Q1/f", "-o", str(tmp_path / "a")])
-        monkeypatch.setenv("EPISERVE_DOIP_URL", "https://doip.test")
+        # pointing --doip-url at the foreign host does not make its addresses acceptable
+        run(monkeypatch, [*argv, "--doip-url", "https://other.example",
+                          "--input", "i=https://other.example/doip/retrieve/Q1/f", "-o", str(tmp_path / "a")])
         with pytest.raises(SystemExit):
             cli.main()
-        assert "ignores the host" in capsys.readouterr().err
+        assert "ignores the host" in capsys.readouterr().err and not (tmp_path / "a").exists()
         run(monkeypatch, [*argv, "--input", "i=https://doip.test/doip/retrieve/Q1/f", "-o", str(tmp_path / "b")])
-        monkeypatch.setenv("EPISERVE_DOIP_URL", "https://doip.test")
         cli.main()
         assert "not used" in capsys.readouterr().err
+
+    def test_without_a_listed_host_the_check_says_it_could_not_be_made(self):
+        notes = wc.check_hosts([["https://doip.test/doip/retrieve/Q1/f", "i"]], set())
+        assert any("could not be checked" in n for n in notes)
 
     def test_from_spec_needs_no_config_when_the_spec_has_one(self, monkeypatch, tmp_path):
         spec = tmp_path / "spec.json"
@@ -441,13 +449,19 @@ class TestReviewFindings:
         assert read(out)["config"] == {"prediction_length": 4}
         assert api.checked == [("Q9", {"prediction_length": 4})]
 
-    def test_from_spec_without_any_config_still_needs_one(self, monkeypatch, tmp_path, capsys):
+    def test_an_empty_spec_config_goes_to_the_model_validator(self, monkeypatch, tmp_path, capsys):
         spec = tmp_path / "spec.json"
-        spec.write_text(json.dumps({"input_data_files": [[DOIP, "input.parquet"]]}))
-        run(monkeypatch, ["--model", "Q9", "--from-spec", str(spec), "-o", str(tmp_path / "p.json")])
+        spec.write_text(json.dumps({"input_data_files": [[DOIP, "input.parquet"]], "config": {}}))
+        out = tmp_path / "p.json"
+        api = run(monkeypatch, ["--model", "Q9", "--from-spec", str(spec), "-o", str(out)])
+        cli.main()   # a model without required parameters accepts {}
+        assert api.checked == [("Q9", {})] and read(out)["config"] == {}
+        out.unlink()
+        run(monkeypatch, ["--model", "Q9", "--from-spec", str(spec), "-o", str(out)],
+            api=FakeApi(check={"valid": False, "problems": ["prediction_length: required"], "config": {}}))
         with pytest.raises(SystemExit):
             cli.main()
-        assert "--config" in capsys.readouterr().err
+        assert "prediction_length: required" in capsys.readouterr().err and not out.exists()
 
     def test_valid_null_does_not_claim_the_config_was_checked(self, monkeypatch, tmp_path, capsys):
         run(monkeypatch, ["--model", "Q9", "--input", f"i={DOIP}", "--config", "{}", "-o", str(tmp_path / "p.json")],

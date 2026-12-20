@@ -88,10 +88,11 @@ and stops instead of waiting for input. With a terminal it asks. Choosing a data
 DOIP server (`EPISERVE_DOIP_URL`); an address given with `--input` does not.
 
 An input file may not be called `config.json`: the model's own settings are stored under that name in
-the same folder. A DOIP address is read by the model runner by its QID and file name from the
-platform's own storage, whatever its host, so `write-config` only accepts DOIP addresses on the
-configured DOIP server. With `--from-spec`, `--config` is only needed to add parameters the spec
-does not fix.
+the same folder. A DOIP address is read by the model runner by its QID and file name from the platform's own storage,
+whatever its host. `write-config` therefore only accepts a DOIP address on the host the platform lists
+for its own datasets and models; `--doip-url` does not change that. With `--from-spec`, `--config`
+is only needed to add parameters the spec does not fix; the spec's configuration, even an empty
+one, is checked against the model card.
 
 What is checked: the parameters, against the model card. If the card declares no parameters, the
 file is still written, with a warning that nothing was checked. What is not checked: that the input
