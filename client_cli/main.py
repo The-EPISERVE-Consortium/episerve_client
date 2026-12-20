@@ -295,7 +295,8 @@ def _write_config(args, wc) -> None:
                        if interactive else {})
     config = wc.merge_config(spec_config, user_config)
 
-    notes = wc.check_hosts(input_files, wc.platform_doip_hosts(models, api.list_datasets()))
+    notes = wc.check_hosts(input_files, wc.platform_doip_hosts(models, api.list_datasets()),
+                          allow_unverified=args.allow_unverified_host)
     warnings, checked = wc.check_config(api, model, config)
     if args.model_digest:
         warnings.append("--model-digest pins the image, but the config was checked against the current model card")
@@ -926,6 +927,8 @@ def _build_parser() -> argparse.ArgumentParser:
     run_wc_p.add_argument("--model-tag", metavar="<tag>", help="image tag (default: the catalog's)")
     run_wc_p.add_argument("--model-digest", metavar="<sha256:...>", help="pin the image to this digest")
     run_wc_p.add_argument("--output", "-o", metavar="<file>", help="the file to write, or - for stdout")
+    run_wc_p.add_argument("--allow-unverified-host", action="store_true",
+                          help="accept DOIP addresses even if the platform lists no DOIP host to check them against")
     run_wc_p.add_argument("--force", action="store_true", help="overwrite an existing output file")
     run_show_p = _command(
         run_sub, "show", "Show the status of one model run via the API", usage="run show <run-QID>",

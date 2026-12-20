@@ -90,7 +90,10 @@ DOIP server (`EPISERVE_DOIP_URL`); an address given with `--input` does not.
 An input file may not be called `config.json`: the model's own settings are stored under that name in
 the same folder. A DOIP address is read by the model runner by its QID and file name from the platform's own storage,
 whatever its host. `write-config` therefore only accepts a DOIP address on the host the platform lists
-for its own datasets and models; `--doip-url` does not change that. With `--from-spec`, `--config`
+for its own datasets and models; `--doip-url` does not change that. If the platform lists no such host,
+`write-config` refuses DOIP addresses unless you pass `--allow-unverified-host`. The runner also uses
+the file path of a DOIP address as written, without decoding it, so a file whose name needs URL
+encoding (spaces, `%`, `#`) cannot be used as an input. With `--from-spec`, `--config`
 is only needed to add parameters the spec does not fix; the spec's configuration, even an empty
 one, is checked against the model card.
 

@@ -54,6 +54,12 @@ def check_uri(uri: str, what: str = "input") -> None:
         if "/doip/retrieve/" not in uri:
             raise WriteConfigError(f"{what}: only DOIP retrieve URLs (…/doip/retrieve/<QID>/<file>) and "
                                    "lakefs:// URIs are supported")
+        path = uri.split("?", 1)[0]
+        if "%" in path or any(c.isspace() or ord(c) < 32 for c in path) or "#" in path:
+            raise WriteConfigError(
+                f"{what}: the address contains encoded or special characters (%, spaces, #). The model runner "
+                "uses the file path of a DOIP address as written, without decoding it, so such a file would be "
+                "looked up under another name. Only plain file names work")
     else:
         raise WriteConfigError(f"{what}: '{uri}' is neither a DOIP retrieve URL nor a lakefs:// URI")
 
@@ -68,7 +74,7 @@ def platform_doip_hosts(*catalogs: list[dict]) -> set[str]:
             if isinstance(item, dict) and item.get("doip_url")}
 
 
-def check_hosts(input_files: list[list[str]], platform_hosts: set[str]) -> list[str]:
+def check_hosts(input_files: list[list[str]], platform_hosts: set[str], *, allow_unverified: bool = False) -> list[str]:
     """Refuse a DOIP address on a host the platform does not advertise; returns notes to show.
 
     The model runner reads a DOIP address by its QID and file name from the platform's own storage and
@@ -90,8 +96,13 @@ def check_hosts(input_files: list[list[str]], platform_hosts: set[str]) -> list[
                 "different file than the one it names")
     if http_inputs:
         if not platform_hosts:
-            notes.append("the platform lists no DOIP host, so it could not be checked that the input addresses "
-                         "belong to it")
+            if not allow_unverified:
+                raise WriteConfigError(
+                    "the platform lists no DOIP host, so it cannot be established that the DOIP addresses of the "
+                    "inputs belong to the platform (the runner ignores the host and reads its own storage). "
+                    "Use a lakefs:// input, or pass --allow-unverified-host if you know the addresses are right")
+            notes.append("the input addresses were NOT checked against the platform's DOIP host "
+                         "(--allow-unverified-host)")
         notes.append("the model runner reads DOIP inputs by QID and file name from the platform's own storage; "
                      "the host in the address is not used")
     return notes
@@ -424,7 +435,12 @@ def pick_component(api, doip, doip_url: str | None, answer: str, *, reader=None)
     if not pick.isdigit() or not 1 <= int(pick) <= len(components):
         raise WriteConfigError("no file chosen")
     component = components[int(pick) - 1]["id"]
-    uri = f"{doip_url.rstrip('/')}/doip/retrieve/{qid}/{quote(component, safe='/')}"
+    if quote(component, safe="/") != component or "%" in component:
+        raise WriteConfigError(
+            f"the file '{component}' of {qid} has a name that needs URL encoding. The model runner uses the path "
+            "of a DOIP address as written and does not decode it, so the address would point to another name. "
+            "Choose another file or rename it")
+    uri = f"{doip_url.rstrip('/')}/doip/retrieve/{qid}/{component}"
     if ask_yes_no("  pin the current version of the data (?version=)?", True, reader=reader):
         commit = verified_version(doip, qid, component)
         if commit:

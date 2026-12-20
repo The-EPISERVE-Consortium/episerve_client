@@ -32,7 +32,7 @@ class FakeApi:
         return self._models
 
     def list_datasets(self):
-        return [{"qid": "Q1", "name": "Data one"}]
+        return [{"qid": "Q1", "name": "Data one", "doip_url": "https://doip.test/doip/retrieve/Q1"}]
 
     def check_model_config(self, model, config):
         self.checked.append((model, config))
@@ -435,9 +435,39 @@ class TestReviewFindings:
         cli.main()
         assert "not used" in capsys.readouterr().err
 
-    def test_without_a_listed_host_the_check_says_it_could_not_be_made(self):
-        notes = wc.check_hosts([["https://doip.test/doip/retrieve/Q1/f", "i"]], set())
-        assert any("could not be checked" in n for n in notes)
+    def test_without_a_listed_host_the_request_is_refused_unless_acknowledged(self):
+        files = [["https://doip.test/doip/retrieve/Q1/f", "i"]]
+        with pytest.raises(wc.WriteConfigError, match="--allow-unverified-host"):
+            wc.check_hosts(files, set())
+        notes = wc.check_hosts(files, set(), allow_unverified=True)
+        assert any("NOT checked" in n for n in notes)
+        assert wc.check_hosts([["lakefs://r/b/p", "i"]], set()) == []
+
+    def test_cli_refuses_when_the_platform_lists_no_host(self, monkeypatch, tmp_path, capsys):
+        monkeypatch.setattr(FakeApi, "list_datasets", lambda self: [])
+        argv = ["--model", "Q9", "--config", '{"prediction_length": 1}', "--input", f"i={DOIP}"]
+        run(monkeypatch, [*argv, "-o", str(tmp_path / "a")])
+        with pytest.raises(SystemExit):
+            cli.main()
+        assert "--allow-unverified-host" in capsys.readouterr().err and not (tmp_path / "a").exists()
+        run(monkeypatch, [*argv, "--allow-unverified-host", "-o", str(tmp_path / "b")])
+        cli.main()
+        assert (tmp_path / "b").exists()
+
+    @pytest.mark.parametrize("path", ["my%20file.parquet", "my file.parquet", "a#b.parquet"])
+    def test_addresses_the_runner_would_read_under_another_name_are_refused(self, path):
+        with pytest.raises(wc.WriteConfigError, match="as written"):
+            wc.parse_input_option(f"i=https://doip.test/doip/retrieve/Q1/{path}")
+        wc.parse_input_option("i=https://doip.test/doip/retrieve/Q1/sub/a-b_c.1.parquet?version=abc")
+
+    def test_a_component_name_that_needs_encoding_is_refused_in_the_wizard(self):
+        doip = MagicMock()
+        doip.list_components.return_value = [{"id": "my file.parquet", "mediaType": ""}]
+        with pytest.raises(wc.WriteConfigError, match="needs URL encoding"):
+            wc.pick_component(FakeApi(), doip, "https://doip.test", "Q1", reader=Answers("1", "n"))
+        doip.list_components.return_value = [{"id": "50%.parquet", "mediaType": ""}]
+        with pytest.raises(wc.WriteConfigError, match="needs URL encoding"):
+            wc.pick_component(FakeApi(), doip, "https://doip.test", "Q1", reader=Answers("1", "n"))
 
     def test_from_spec_needs_no_config_when_the_spec_has_one(self, monkeypatch, tmp_path):
         spec = tmp_path / "spec.json"
